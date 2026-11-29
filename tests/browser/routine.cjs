@@ -51,6 +51,21 @@ const {start,fixture,openEngine}=require('./harness.cjs');
    await panel.locator('[data-routine-repeat="rtwriting"] button').click();
    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('debug-day:v2')).setup.templates.every((tp)=>!tp.blocks.some((b)=>b.id==='rtwriting')));
    await panel.locator('.dd-routine-empty').waitFor();
+   await panel.getByRole('button',{name:'Close',exact:true}).click();
+
+   // 3. Subtasks added to an Every day task repeat on a fresh day too, unchecked.
+   if(await row.locator('.dd-engine-more').getAttribute('aria-expanded')!=='true')await row.locator('.dd-engine-more').click();
+   await row.getByRole('group',{name:'Repeat',exact:true}).getByRole('button',{name:'Every day',exact:true}).click();
+   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('debug-day:v2')).setup.templates.every((tp)=>tp.blocks.some((b)=>b.id==='rtwriting')));
+   await row.locator('.dd-engine-steps-toggle').click();
+   const addStep=row.locator('[data-steps-of="writing"] .dd-engine-step-add input');
+   await addStep.fill('Draft intro');
+   await addStep.press('Enter');
+   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('debug-day:v2')).setup.templates.every((tp)=>tp.blocks.find((b)=>b.id==='rtwriting')?.subtasks?.some((s)=>s.text==='Draft intro'&&!s.done)));
+   await page.locator('.dd-engine-close').click();
+   await page.getByRole('button',{name:'Next day',exact:true}).click();
+   await page.waitForSelector('.b4-node.b4-subtask:has-text("Draft intro")');
+   assert.equal(await page.locator('.b4-node.b4-subtask:has-text("Draft intro") .b4-node-icon').getAttribute('aria-pressed'),'false');
 
    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
    assert.equal(overflow,false,'no sideways scroll');

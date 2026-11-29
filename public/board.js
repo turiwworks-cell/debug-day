@@ -4486,7 +4486,7 @@ export function DDcreateBoard(deps) {
                         },
                       })
                     : Tt && Y.doc
-                      ? _.createElement(DDDocCard, { React: _, node: Y, language: DDlanguage })
+                      ? _.createElement(DDDocCard, { React: _, node: Y, language: DDlanguage, onCopy: () => setStatus(t("Document copied", "داکیومنت کپی شد")) })
                     : Tt
                       ? _.createElement(
                           _.Fragment,

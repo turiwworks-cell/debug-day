@@ -51,6 +51,20 @@ export function DDroutineMorning(data, today, ensureDay = (date) => ({ date, blo
 // one template, so every day gets it). A task that came from a template has
 // the id "v" + the template task's id.
 const templates = (setup) => (Array.isArray(setup?.templates) ? setup.templates : []);
+function DDrepeatSteps(items) {
+  return (items || []).map((s) => {
+    const clean = { ...structuredClone(s), done: false, children: DDrepeatSteps(s.children) };
+    delete clean.bx;
+    delete clean.by;
+    delete clean.after;
+    return clean;
+  });
+}
+export function DDrepeatCopy(block, id) {
+  const copy = { ...structuredClone(block), id, done: false, subtasks: DDrepeatSteps(block.subtasks) };
+  for (const key of ["score", "bx", "by", "noteRef", "after", "count", "spent", "waitSince", "carriedFrom", "carriedTo"]) delete copy[key];
+  return copy;
+}
 export function DDrepeatId(setup, block) {
   const id = String(block?.id || "");
   if (id.startsWith("v") && templates(setup).some((tp) => (tp.blocks || []).some((b) => b.id === id.slice(1)))) return id.slice(1);
@@ -64,10 +78,49 @@ export function DDsetRepeat(setup, block, on) {
   const id = DDrepeatId(setup, block), list = templates(setup);
   if (!list.length || !block) return setup;
   if (!on) return { ...setup, templates: list.map((tp) => ({ ...tp, blocks: (tp.blocks || []).filter((b) => b.id !== id) })) };
-  const steps = (items) => (items || []).map((s) => ({ ...s, done: false, children: steps(s.children) }));
-  const copy = { ...structuredClone(block), id, done: false, subtasks: steps(block.subtasks) };
-  for (const key of ["score", "bx", "by", "noteRef", "after", "count"]) delete copy[key];
-  return { ...setup, templates: list.map((tp) => ((tp.blocks || []).some((b) => b.id === id) ? tp : { ...tp, blocks: [...(tp.blocks || []), copy] })) };
+  const copy = DDrepeatCopy(block, id);
+  return {
+    ...setup,
+    templates: list.map((tp) => {
+      const blocks = tp.blocks || [];
+      return blocks.some((b) => b.id === id)
+        ? { ...tp, blocks: blocks.map((b) => (b.id === id ? structuredClone(copy) : b)) }
+        : { ...tp, blocks: [...blocks, structuredClone(copy)] };
+    }),
+  };
+}
+// Keep repeating tasks' templates in sync when their steps or details change
+// on a day, ignoring daily completion ticks and board-only positions/time.
+export function DDsyncRepeat(setup, prevDay, nextDay) {
+  const list = templates(setup);
+  if (!list.length || !nextDay?.blocks?.length) return setup;
+  const prevById = new Map((prevDay?.blocks || []).map((b) => [b.id, b]));
+  const updates = new Map();
+  for (const block of nextDay.blocks) {
+    if (!DDrepeats(setup, block)) continue;
+    const id = DDrepeatId(setup, block);
+    const nextCopy = DDrepeatCopy(block, id);
+    const prevBlock = prevById.get(block.id);
+    if (prevBlock) {
+      if (JSON.stringify(DDrepeatCopy(prevBlock, id)) === JSON.stringify(nextCopy)) continue;
+      updates.set(id, nextCopy);
+    } else {
+      const tplBlock = list.flatMap((tp) => tp.blocks || []).find((b) => b.id === id);
+      if (tplBlock && JSON.stringify(DDrepeatCopy(tplBlock, id)) !== JSON.stringify(nextCopy)) updates.set(id, nextCopy);
+    }
+  }
+  if (!updates.size) return setup;
+  return {
+    ...setup,
+    templates: list.map((tp) => {
+      const blocks = tp.blocks || [];
+      if (!blocks.some((b) => updates.has(b.id))) return tp;
+      return {
+        ...tp,
+        blocks: blocks.map((b) => (updates.has(b.id) ? structuredClone(updates.get(b.id)) : b)),
+      };
+    }),
+  };
 }
 // Every task that repeats every day, once each (the ones in all templates).
 export function DDrepeatList(setup) {

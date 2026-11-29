@@ -44,6 +44,32 @@ function words(text) {
   return (DDrichPlain(DDdocSplit(text).body).match(/\S+/g) || []).length;
 }
 export function DDdocWords(text) { return words(text); }
+// Text copied directly from the card: the body, or the plain title when empty.
+export function DDdocCopyText(text) {
+  const { name, body } = DDdocSplit(text);
+  return body.trim() ? body : DDrichPlain(name);
+}
+export async function DDdocCopy(text) {
+  const value = String(text || "");
+  if (!value) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {}
+  try {
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return !!ok;
+  } catch { return false; }
+}
 
 // What each export holds. Word opens an HTML page saved as .doc; PDF is the
 // browser's own print to PDF of the same page.
@@ -86,22 +112,56 @@ export function DDdocPrint(page) {
 }
 
 const DOC_ICON = "M7 3h7l5 5v12a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM14 3v5h5M9 12h7M9 15.5h7M9 9h3";
-function DocGlyph({ React: R, size = 18 }) {
+const COPY_ICON = "M9 9h10a1 1 0 011 1v10a1 1 0 01-1 1H9a1 1 0 01-1-1V10a1 1 0 011-1zM5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1";
+const CHECK_ICON = "M5 12.5l4.5 4.5L19 7.5";
+function DocGlyph({ React: R, size = 18, path = DOC_ICON }) {
   return R.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
-    R.createElement("path", { d: DOC_ICON }));
+    R.createElement("path", { d: path }));
 }
 export const DDdocIconPath = DOC_ICON;
 
 // The document on the Board: a card with its name and the start of its words,
 // or a small icon with its name under it.
-export function DDDocCard({ React: R, node, language }) {
-  const h = R.createElement, { body } = DDdocSplit(node.title), name = DDdocName(node.title);
+export function DDDocCard({ React: R, node, language, onCopy }) {
+  const h = R.createElement, { body } = DDdocSplit(node.title), name = DDdocName(node.title),
+    fa = language === "fa",
+    copyValue = DDdocCopyText(node.title),
+    [copied, setCopied] = R.useState(false),
+    timer = R.useRef(0);
+  R.useEffect(() => () => clearTimeout(timer.current), []);
+  const label = copied ? (fa ? "کپی شد" : "Copied") : (fa ? "کپی داکیومنت" : "Copy document");
+  const stop = (e) => e.stopPropagation();
+  const copyBtn = h("button", {
+    type: "button",
+    className: "dd-doc-copy",
+    "data-doc-copy": "true",
+    "data-copied": copied ? "true" : undefined,
+    disabled: !copyValue,
+    title: label,
+    "aria-label": label,
+    onPointerDown: stop,
+    onMouseDown: stop,
+    onDoubleClick: stop,
+    onClick: (e) => {
+      e.stopPropagation();
+      if (!copyValue) return;
+      DDdocCopy(copyValue).then((ok) => {
+        if (!ok) return;
+        setCopied(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setCopied(false), 1500);
+        onCopy?.(copyValue);
+      });
+    },
+  }, h(DocGlyph, { React: R, size: 14, path: copied ? CHECK_ICON : COPY_ICON }));
   if (node.docView === "icon")
     return h("div", { className: "dd-doc-icon", dir: "auto" },
-      h("span", { className: "dd-doc-icon-page", "aria-hidden": true }, h(DocGlyph, { React: R, size: 34 })),
+      h("span", { className: "dd-doc-icon-page" },
+        h(DocGlyph, { React: R, size: 34 }),
+        copyBtn),
       h("b", null, name));
   return h("div", { className: "dd-doc-card", dir: "auto" },
-    h("header", null, h(DocGlyph, { React: R, size: 15 }), h("small", null, "Document")),
+    h("header", null, h(DocGlyph, { React: R, size: 15 }), h("small", null, "Document"), copyBtn),
     h("b", { className: "dd-doc-name" }, name),
     body.trim()
       ? h("div", { className: "dd-doc-preview" }, h(DDRichText, { React: R, text: body.split("\n").slice(0, 40).join("\n"), language }))
@@ -236,14 +296,22 @@ export const DDdocCSS = `
 .dd-doc-card{display:flex;flex-direction:column;gap:6px;height:100%;padding:14px 16px 0;box-sizing:border-box;text-align:start;overflow:hidden;position:relative}
 .b4-doc:not(.b4-doc-icon)::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:36px;border-radius:0 0 6px 6px;background:linear-gradient(transparent,var(--paper,#fff));pointer-events:none}
 .dd-doc-card header{display:flex;align-items:center;gap:6px;color:var(--ink-3,#777);font:600 10px/1 var(--sans);text-transform:uppercase;letter-spacing:.06em}
-.dd-doc-card header svg{color:var(--board-selection,#0D99FF)}
+.dd-doc-card header>svg{color:var(--board-selection,#0D99FF)}
+.dd-doc-copy{all:unset;cursor:pointer;box-sizing:border-box;width:24px;height:24px;margin-inline-start:auto;border-radius:6px;display:grid;place-items:center;color:var(--ink-3,#777);transition:background .12s,color .12s,opacity .12s}
+.dd-doc-copy:hover,.dd-doc-copy:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.dd-doc-copy[data-copied=true]{color:var(--ok,#2e7d32)}
+.dd-doc-copy:disabled{opacity:.35;cursor:default}
+.dd-doc-copy:disabled:hover{background:none;color:var(--ink-3,#777)}
 .dd-doc-name{font:700 calc(var(--object-size,16px)*1.12)/1.25 var(--sans);overflow-wrap:anywhere}
 .dd-doc-preview{font:calc(var(--object-size,16px)*.8)/1.5 var(--sans);color:var(--ink-2,var(--ink));pointer-events:none}
 .dd-doc-preview a{pointer-events:none}
 .dd-doc-empty{margin:0;color:var(--ink-3,#888);font:italic 12px var(--sans)}
 .b6 .b4-node.b4-doc-icon{background:transparent!important;box-shadow:none!important}
 .dd-doc-icon{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;padding-top:4px;box-sizing:border-box;color:var(--ink)}
-.dd-doc-icon-page{display:grid;place-items:center;width:72px;height:88px;border-radius:6px;background:var(--paper,#fff);color:var(--board-selection,#0D99FF);box-shadow:0 1px 2px #0002,0 6px 16px -8px #0005;border:1px solid var(--rule-2,#0001)}
+.dd-doc-icon-page{position:relative;display:grid;place-items:center;width:72px;height:88px;border-radius:6px;background:var(--paper,#fff);color:var(--board-selection,#0D99FF);box-shadow:0 1px 2px #0002,0 6px 16px -8px #0005;border:1px solid var(--rule-2,#0001)}
+.dd-doc-icon-page .dd-doc-copy{position:absolute;top:4px;inset-inline-end:4px;margin:0;opacity:0}
+.dd-doc-icon:hover .dd-doc-copy,.dd-doc-icon:focus-within .dd-doc-copy,.dd-doc-icon-page .dd-doc-copy[data-copied=true]{opacity:1}
+@media(pointer:coarse){.dd-doc-copy{min-width:36px;min-height:36px}.dd-doc-icon-page .dd-doc-copy{opacity:1}}
 .dd-doc-icon b{max-width:100%;font:600 12px/1.3 var(--sans);text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .b4-node.b4-doc-icon.selected .dd-doc-icon-page{outline:2px solid var(--board-selection,#0D99FF);outline-offset:2px}
 .dd-doc-backdrop{position:fixed;inset:0;z-index:1200;background:color-mix(in srgb,#141413 55%,transparent);display:flex;justify-content:center;align-items:stretch;padding:24px;box-sizing:border-box;cursor:default}

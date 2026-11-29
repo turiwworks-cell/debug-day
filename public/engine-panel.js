@@ -371,7 +371,7 @@ function StepsTree({ React: R, block, language, flow, onChange, makeId, onClose 
       placeholder: t("+ Step", "+ قدم"),
       label: t("New step in ", "قدم تازه در ") + (block.name || ""),
       autoFocus: !block.subtasks?.length,
-      onAdd: (text) => onChange((b) => ({ ...b, done: false, subtasks: [...(b.subtasks || []), newStep(text)] })),
+      onAdd: (text) => onChange((b) => ({ ...b, done: false, expanded: true, subtasks: [...(b.subtasks || []), newStep(text)] })),
       // Esc folds the steps away again; nothing is made from an empty line.
       onEscape: onClose,
     }),

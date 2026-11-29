@@ -31,6 +31,14 @@ const {join}=require('node:path');
   assert.equal((await card.locator('.dd-doc-name').innerText()).trim(),'Trip plan');
   assert.match(await card.locator('.dd-doc-preview').innerText(),/pack the camera/);
   if(process.env.DEBUG_DAY_SCREENSHOTS){mkdirSync(process.env.DEBUG_DAY_SCREENSHOTS,{recursive:true});await page.screenshot({path:join(process.env.DEBUG_DAY_SCREENSHOTS,'document-card.png')});}
+  // Clicking the copy icon copies the body without opening the document.
+  await page.evaluate(()=>{window.__ddCopied=[];navigator.clipboard.writeText=async(t)=>{window.__ddCopied.push(t);};});
+  const copyBtn=card.locator('[data-doc-copy]');
+  await copyBtn.click();
+  await page.waitForFunction(()=>window.__ddCopied?.length===1);
+  assert.equal(await page.evaluate(()=>window.__ddCopied[0]),'Day one\n- pack the camera');
+  assert.equal(await copyBtn.getAttribute('data-copied'),'true');
+  assert.equal(await page.getByRole('dialog',{name:'Document: Trip plan'}).count(),0,'copying does not open the document');
   // A double-click opens it full size, ready to read.
   await card.dblclick();
   const doc=page.getByRole('dialog',{name:'Document: Trip plan'});
@@ -77,6 +85,10 @@ const {join}=require('node:path');
   const icon=await card.boundingBox();
   assert.ok(icon.width<200,'a small icon: '+icon.width);
   assert.equal((await card.locator('.dd-doc-icon b').innerText()).trim(),'Trip plan');
+  await card.hover();
+  await card.locator('[data-doc-copy]').click();
+  await page.waitForFunction(()=>window.__ddCopied?.length===2);
+  assert.equal(await page.evaluate(()=>window.__ddCopied[1]),'Day one\n- pack the camera\n- charge the battery\n## Day two');
   if(out)await page.screenshot({path:join(out,'document-icon.png')});
   // A new document from the tools menu opens empty, ready for its name.
   await page.locator('[data-dock-more="tools"]').click();

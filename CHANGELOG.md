@@ -1,3 +1,8 @@
+## 5.96.0 — 2026-11-29
+Branch: feat/repeat-subtasks-and-doc-copy
+- Repeating tasks keep their steps in sync across days: adding, editing, or removing steps on an Every day task updates the day templates automatically, and each new day starts with all steps unchecked and visible.
+- Document cards on the Board now have a quick Copy icon button to copy the document's text without opening it.
+
 ## 5.95.2 — 2026-11-27
 Branch: fix/board-drag-and-touch
 - Selected notes and pen strokes move together throughout a drag, including when grabbed by the drawing. One undo restores the selection’s positions.

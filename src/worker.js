@@ -10,9 +10,10 @@ import { DDmcpMoreTools, DDmcpMoreCall } from "./mcp-tools.js";
 import { DDmcpPlaceNote, DDmcpBoardReadTools, DDmcpBoardWriteTools, DDmcpBoardRead, DDmcpBoardCall } from "./mcp-board.js";
 import { DDmcpPlannerReadTools, DDmcpPlannerWriteTools, DDmcpPlannerRead, DDmcpPlannerCall } from "./mcp-planner.js";
 import { DDarchiveOf, DDarchiveJoin, DDarchiveName } from "../public/archive.js";
+import { DDsyncRepeat } from "../public/routine.js";
 const MAX_BYTES = 1500000;
 const VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"];
-const INFO = { name: "debug-day", title: "Debug Day", version: "5.95.2" };
+const INFO = { name: "debug-day", title: "Debug Day", version: "5.96.0" };
 class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -760,7 +761,10 @@ async function callTool(name, args, env, access) {
     if (args.date && DDarchiveOf(data.setup, args.date).length) throw Error("This day is archived. Bring it back in the app before editing it.");
     const result = BOARD_WRITE.has(name) ? DDmcpBoardCall(name, args, data) : DDmcpPlannerCall(name, args, data);
     if (!result.changed) return { revision, ...result };
-    for (const date of new Set([result.day, ...(result.reconcile_dates || [])].filter(Boolean))) data.days[date] = DDreconcileDay(data.days[date], before.days[date], data.setup, before.setup);
+    for (const date of new Set([result.day, ...(result.reconcile_dates || [])].filter(Boolean))) {
+      data.days[date] = DDreconcileDay(data.days[date], before.days[date], data.setup, before.setup);
+      data.setup = DDsyncRepeat(data.setup, before.days[date], data.days[date]);
+    }
     delete result.reconcile_dates;
     return { ...(await save(env, data, revision, before)), ...result };
   }
@@ -1084,6 +1088,7 @@ async function callTool(name, args, env, access) {
   const ref = name === "add_note" && DDmcpPlaceNote(data, args, day, day.notes.find(n => n.id === id));
   if (ref) id = ref.slice(5);
   data.days[args.date] = DDreconcileDay(day, previousDay, data.setup);
+  data.setup = DDsyncRepeat(data.setup, previousDay, data.days[args.date]);
   const saved = await save(env, data, revision, before);
   return { ...saved, id, ...(ref ? { ref } : {}), day: args.date, changed: true };
 }

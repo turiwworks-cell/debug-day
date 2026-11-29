@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DDroutineOf, DDsetRoutine, DDroutineMorning, DDroutineSettled, DDrepeatId, DDrepeats, DDsetRepeat, DDrepeatList } from "../public/routine.js";
+import { DDroutineOf, DDsetRoutine, DDroutineMorning, DDroutineSettled, DDrepeatId, DDrepeats, DDsetRepeat, DDrepeatList, DDrepeatCopy, DDsyncRepeat } from "../public/routine.js";
 
 let n = 0;
 const id = () => "id" + ++n;
@@ -77,4 +77,68 @@ test("a task repeats every day through every template, and stops when asked", ()
   const off = DDsetRepeat(on, fromTemplate, false);
   assert.equal(DDrepeats(off, sketch), false);
   assert.deepEqual(DDrepeatList(off), []);
+});
+
+test("repeating tasks copy nested steps unchecked and keep templates in sync when steps change", () => {
+  const setup = base().setup;
+  const morning = task("Morning", {
+    spent: 900,
+    subtasks: [{
+      id: "s1",
+      text: "Check mail",
+      done: true,
+      bx: 100,
+      by: 200,
+      after: ["b:other"],
+      children: [{ id: "c1", text: "Reply", done: true, children: [] }],
+    }],
+  });
+
+  // Turning repeat on strips day-only fields and resets done on nested steps.
+  const on = DDsetRepeat(setup, morning, true);
+  const tplTask = on.templates[0].blocks[0];
+  assert.equal(tplTask.spent, undefined);
+  assert.equal(tplTask.subtasks[0].done, false);
+  assert.equal(tplTask.subtasks[0].bx, undefined);
+  assert.equal(tplTask.subtasks[0].after, undefined);
+  assert.equal(tplTask.subtasks[0].children[0].done, false);
+
+  // Calling DDsetRepeat(..., true) again replaces the template copy with updated steps.
+  const withSecond = { ...morning, subtasks: [...morning.subtasks, { id: "s2", text: "Stretch", done: true, children: [] }] };
+  const refreshed = DDsetRepeat(on, withSecond, true);
+  assert.ok(refreshed.templates.every((tp) => tp.blocks[0].subtasks.map((s) => s.text).join(",") === "Check mail,Stretch"));
+
+  // DDsyncRepeat syncs added, renamed, nested, and removed steps across all templates for both rt* and v* tasks.
+  const prevDay = { date: "2026-11-13", blocks: [withSecond] };
+  const addedDay = {
+    date: "2026-11-13",
+    blocks: [{
+      ...withSecond,
+      subtasks: [
+        { ...withSecond.subtasks[0], text: "Check inbox" },
+        withSecond.subtasks[1],
+        { id: "s3", text: "Journal", done: true, children: [] },
+      ],
+    }],
+  };
+  const synced1 = DDsyncRepeat(refreshed, prevDay, addedDay);
+  assert.notEqual(synced1, refreshed);
+  assert.ok(synced1.templates.every((tp) => tp.blocks[0].subtasks.map((s) => `${s.text}:${s.done}`).join("|") === "Check inbox:false|Stretch:false|Journal:false"));
+
+  // Works on template-instantiated tasks ("v" + templateId) on later days too.
+  const tomorrowBefore = { date: "2026-11-14", blocks: [{ ...DDrepeatCopy(addedDay.blocks[0], "vrtmorning"), id: "vrtmorning" }] };
+  const tomorrowAfter = {
+    date: "2026-11-14",
+    blocks: [{ ...tomorrowBefore.blocks[0], subtasks: tomorrowBefore.blocks[0].subtasks.slice(0, 2) }],
+  };
+  const synced2 = DDsyncRepeat(synced1, tomorrowBefore, tomorrowAfter);
+  assert.ok(synced2.templates.every((tp) => tp.blocks[0].subtasks.map((s) => s.text).join(",") === "Check inbox,Stretch"));
+
+  // Daily ticks and day-only fields do not touch templates (even on an older day with fewer steps).
+  const oldDayBefore = { date: "2026-11-12", blocks: [{ ...morning, id: "vrtmorning", done: false }] };
+  const oldDayTicked = {
+    date: "2026-11-12",
+    blocks: [{ ...oldDayBefore.blocks[0], done: true, spent: 1200, bx: 50, subtasks: [{ ...oldDayBefore.blocks[0].subtasks[0], done: true }] }],
+  };
+  assert.equal(DDsyncRepeat(synced2, oldDayBefore, oldDayTicked), synced2, "ticking or moving on a day must not change templates");
 });
