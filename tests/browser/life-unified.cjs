@@ -80,6 +80,7 @@ const {start,fixture,boardMenu}=require("./harness.cjs");
    assert.equal((await read()).setup.life.items.some((i)=>i.id==="n"),true,"Undo works on another day");
    assert.equal(await page.locator('[data-board-id="section:life"]').evaluate((e)=>e.style.top),"1200px","frame position is shared across days");
    await page.locator('.views button[data-panel="calendar"]').click();
+   await page.locator(`[data-review-date="${f.date}"]`).click();
    await page.locator("#dd-calendar-day").waitFor();
    assert.equal(await page.locator(".dd-plan-life").count(),0,"the Feed lives on the Board only (5.28)");
    await page.keyboard.press("Control+Space");
