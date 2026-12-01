@@ -58,10 +58,13 @@ const { start, fixture } = require("./harness.cjs");
     await p.getByRole("button", { name: "Close search", exact: true }).click();
     await p.locator(".views button[data-panel=calendar]").click();
     assert.equal(await p.locator("[data-review-date]").count(), 42);
+    await p.locator(`[data-review-date="${f.date}"]`).click();
     assert.equal(
       await p.locator(".dd-review-day time").getAttribute("dateTime"),
       f.date,
     );
+    await p.keyboard.press("Escape");
+    await p.locator('[data-day-drawer="open"]').waitFor({ state: "detached" });
     // The Engine works in the standalone file and its tasks survive a reload.
     await p.locator(".views button[data-panel=board]").click();
     await p.locator(".b2-viewport").focus(); await p.keyboard.press("Control+Shift+F");
