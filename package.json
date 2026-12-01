@@ -1,6 +1,6 @@
 {
   "name": "debug-day-cloudflare",
-  "version": "5.96.0",
+  "version": "5.97.0",
   "private": true,
   "type": "module",
   "scripts": {
