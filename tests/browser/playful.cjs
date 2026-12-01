@@ -45,6 +45,7 @@ async function scenario(h,mobile,language){
     await page.locator('[data-board-id="b:writing"] [data-symbol="sticker:heart"]').waitFor();
 
     await nav(2);
+    await page.locator(`[data-review-date="${f.date}"]`).click();
     await page.locator('[data-review-task="writing"] [data-symbol="sticker:heart"]').waitFor();
     // Reduced motion also blocks reactions while checking a task in the day review.
     await page.emulateMedia({reducedMotion:"reduce"});
@@ -53,6 +54,8 @@ async function scenario(h,mobile,language){
     await page.emulateMedia({reducedMotion:"no-preference"});
     await page.locator('[data-review-task="writing"] .dd-review-check').click();
     if(mobile){
+      await page.keyboard.press("Escape");
+      await page.locator('[data-day-drawer="open"]').waitFor({state:"detached"});
       await nav(0);
       const count=await page.evaluate(()=>window.__bursts);
       await page.locator('[data-playful-task="writing"] .dd-engine-check').click();

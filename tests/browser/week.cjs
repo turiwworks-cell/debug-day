@@ -1,9 +1,12 @@
 const assert=require('node:assert/strict');
+const {mkdirSync}=require('node:fs');
+const path=require('node:path');
 const {start,fixture,openEngine}=require('./harness.cjs');
-// Light and heavy tasks, deadlines and the Week view (5.46): a task can be
-// marked light or heavy in the Engine; a tired day offers the light ones first; a
-// Feed note or section can carry a deadline; the Calendar shows section colors,
-// deadlines and a Week view with a short look back and next week's focus.
+const screenshots=process.env.DD_QA_SCREENSHOTS||process.env.DEBUG_DAY_SCREENSHOTS;
+if(screenshots)mkdirSync(screenshots,{recursive:true});
+// Light and heavy tasks, deadlines and the Week view (5.46, upgraded 5.97):
+// 7 full-width columns with a pinned Deadlines & Reminders zone above Daily
+// Tasks, inline check-off, + quick-add, drag-and-drop rescheduling, and look back.
 (async()=>{
  const h=await start();
  try{
@@ -12,7 +15,6 @@ const {start,fixture,openEngine}=require('./harness.cjs');
    page.setDefaultTimeout(10000);
    const shift=(date,n)=>new Date(Date.parse(date+'T12:00:00Z')+n*864e5).toISOString().slice(0,10),
     weekStart=(d)=>shift(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7)),
-    // A day inside this week other than today, so a task can move there.
     other=shift(f.date,new Date(f.date+'T12:00:00Z').getUTCDay()===0?-1:1);
    f.data.setup.life={v:2,items:[
     {id:'s',type:'section',parent:'',x:40,y:60,w:620,h:380,text:'Client work',color:'#9DD6FF',due:shift(f.date,8)},
@@ -25,24 +27,22 @@ const {start,fixture,openEngine}=require('./harness.cjs');
     {id:'b',name:'Reply to emails',type:'writing',lane:'work',min:30,done:false,subtasks:[],expanded:false},
    ];
    if(mobile)f.data.days[f.date].blocks[1].energy='light';
-   await page.evaluate((d)=>localStorage.setItem('debug-day:v2',JSON.stringify(d)),f.data);
+   await page.evaluate((d)=>{localStorage.setItem('debug-day:v2',JSON.stringify(d));localStorage.removeItem('debug-day:calendar-view-mode');},f.data);
    await page.reload();await page.waitForSelector('.views',{state:'attached'});
    const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('debug-day:v2'))),
     nudge=(id)=>page.locator(`[data-nudge="${id}"]:visible`);
    await openEngine(page);
    if(!mobile){
-    // 1. Light or heavy, from the task's details in the Engine.
     const row=page.locator('.dd-engine [data-engine-task="b"]');
     await row.locator('.dd-engine-more').click();
     await row.getByRole('group',{name:'Energy'}).getByRole('button',{name:'light',exact:true}).click();
     await page.waitForFunction((d)=>JSON.parse(localStorage.getItem('debug-day:v2')).days[d].blocks.find((b)=>b.id==='b').energy==='light',f.date);
     assert.equal(await row.locator('.dd-engine-meta .dd-energy').innerText(),'light');
-    const other=page.locator('.dd-engine [data-engine-task="a"]');
-    await other.locator('.dd-engine-more').click();
-    await other.getByRole('group',{name:'Energy'}).getByRole('button',{name:'heavy',exact:true}).click();
+    const otherRow=page.locator('.dd-engine [data-engine-task="a"]');
+    await otherRow.locator('.dd-engine-more').click();
+    await otherRow.getByRole('group',{name:'Energy'}).getByRole('button',{name:'heavy',exact:true}).click();
     await page.waitForFunction((d)=>JSON.parse(localStorage.getItem('debug-day:v2')).days[d].blocks.find((b)=>b.id==='a').energy==='heavy',f.date);
    }
-   // 2. A tired day points to the light tasks and can put them first.
    await nudge('low').waitFor();
    assert.match(await nudge('low').innerText(),/A tired day[\s\S]*Reply to emails/);
    await nudge('low').getByRole('button',{name:'Light ones first'}).click();
@@ -50,7 +50,6 @@ const {start,fixture,openEngine}=require('./harness.cjs');
    await nudge('low').waitFor({state:'detached'});
    await page.keyboard.press('Escape');await page.locator('.dd-engine').waitFor({state:'detached'});
    if(!mobile){
-    // 3. A deadline on a Feed note, from its menu; it shows above the note.
     await page.locator('.views button',{hasText:'Board'}).click();
     const view=page.locator('.b2-viewport');await view.waitFor();
     await view.focus();await page.keyboard.press('Control+Shift+F');await page.locator('.b2.focus-mode').waitFor();
@@ -65,7 +64,6 @@ const {start,fixture,openEngine}=require('./harness.cjs');
     await editor.waitFor({state:'detached'});
     await page.waitForFunction((d)=>JSON.parse(localStorage.getItem('debug-day:v2')).setup.life.items.find((i)=>i.id==='owl').due===d,shift(f.date,7));
     assert.equal(await page.locator('[data-due-badge="life:owl"]').innerText(),'◆ 7 days left');
-    // The badge opens the same card; a date can be typed, and taken away.
     await page.locator('[data-due-badge="life:owl"]').click();
     await editor.waitFor();
     await editor.getByLabel('Due on').fill(shift(f.date,20));
@@ -73,23 +71,28 @@ const {start,fixture,openEngine}=require('./harness.cjs');
     await editor.getByRole('button',{name:'No deadline'}).click();
     await page.waitForFunction(()=>!('due' in JSON.parse(localStorage.getItem('debug-day:v2')).setup.life.items.find((i)=>i.id==='owl')));
     await page.locator('[data-due-badge="life:owl"]').waitFor({state:'detached'});
-    // The Plan task card on the Board says it is heavy.
     assert.match(await page.locator('[data-board-id="b:a"] .b4-node-subtitle').textContent(),/heavy/);
     await page.keyboard.press('Escape');
     await view.focus();await page.keyboard.press('Control+Shift+F');
    }
-   // 4. The month shows deadlines and section colors.
+   // 4. Calendar Month: Plan mode shows deadlines cleanly; Daily Report mode shows section colors.
    await page.locator('.views button',{hasText:'Calendar'}).click();
    await page.locator('.dd-review-calendar').waitFor();
    if(await page.locator('[data-cal-mode="month"][aria-pressed="true"]').count()===0)await page.locator('[data-cal-mode="month"]').click();
+   assert.match(await page.locator(`[data-review-date="${shift(f.date,2)}"]`).getAttribute('aria-label'),/deadline: Deliver fox loop/);
+   await page.locator('[data-cal-view-mode="report"]').click();
    await page.locator(`[data-review-date="${f.date}"] .dd-cal-sections`).waitFor();
    assert.equal(await page.locator(`[data-review-date="${f.date}"] .dd-cal-sections`).getAttribute('data-cal-sections'),'s');
-   assert.match(await page.locator(`[data-review-date="${shift(f.date,2)}"]`).getAttribute('aria-label'),/deadline: Deliver fox loop/);
-   // 5. The Week view: tasks by day, ticked off or moved, and the same everywhere.
+   await page.locator('[data-cal-view-mode="plan"]').click();
+   // 5. The Week view: 7 full-width columns, pinned Deadlines & Reminders zone above Daily Tasks, checkable, draggable, quick-addable.
    await page.locator('[data-cal-mode="week"]').click();
    const week=page.locator('.dd-week');await week.waitFor();
+   assert.equal(await week.locator('[data-week-date]').count(),7);
    const today=page.locator(`[data-week-date="${f.date}"]`);
    assert.match(await today.innerText(),/Reply to emails[\s\S]*Animate fox loop/);
+   if(screenshots&&!mobile){
+    await page.screenshot({path:path.join(screenshots,'calendar-plan-week-en.png'),fullPage:true});
+   }
    await today.locator('[data-week-task="b"] .dd-week-check').click();
    await page.waitForFunction((d)=>JSON.parse(localStorage.getItem('debug-day:v2')).days[d].blocks.find((b)=>b.id==='b').done===true,f.date);
    if(!mobile){
@@ -97,6 +100,17 @@ const {start,fixture,openEngine}=require('./harness.cjs');
     await page.waitForFunction((d)=>(JSON.parse(localStorage.getItem('debug-day:v2')).days[d]?.blocks||[]).some((b)=>b.id==='a'),other);
     assert.equal((await read()).days[f.date].blocks.some((b)=>b.id==='a'),false,'moved, not copied');
     await page.locator(`[data-week-date="${other}"] [data-week-task="a"]`).waitFor();
+    // Quick-add a deadline directly from a Week column and drag-reschedule it to another day in Week view.
+    await today.locator(`[data-cal-quick-add="${f.date}"]`).click();
+    const pop=page.locator(`[data-quick-add-dialog="${f.date}"]`);
+    await pop.waitFor();
+    await pop.locator('[data-quick-title]').fill('Week board deadline');
+    await pop.locator('[data-quick-submit]').click();
+    await pop.waitFor({state:'detached'});
+    await page.waitForFunction((d)=>JSON.parse(localStorage.getItem('debug-day:v2')).setup.life.items.some((i)=>i.text==='Week board deadline'&&i.due===d),f.date);
+    const dueId=(await read()).setup.life.items.find((i)=>i.text==='Week board deadline').id;
+    await today.locator(`[data-week-due="${dueId}"]`).dragTo(page.locator(`[data-week-date="${other}"]`));
+    await page.waitForFunction(([id,d])=>JSON.parse(localStorage.getItem('debug-day:v2')).setup.life.items.find((i)=>i.id===id)?.due===d,[dueId,other]);
    }
    // 6. The look back, and a focus for next week that greets that week.
    const review=page.locator('.dd-week-review');
@@ -109,7 +123,6 @@ const {start,fixture,openEngine}=require('./harness.cjs');
    await page.waitForFunction((d)=>JSON.parse(localStorage.getItem('debug-day:v2')).setup.reviews?.[d]?.focus==='Finish the fox loop',next);
    await week.getByRole('button',{name:'Next week'}).click();
    await page.waitForFunction(()=>/This week: Finish the fox loop/.test(document.querySelector('.dd-week-head p')?.textContent||''));
-   // The Week view is remembered.
    await page.reload();
    await page.locator('.dd-week').waitFor();
    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);

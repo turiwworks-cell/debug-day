@@ -62,7 +62,9 @@ const email = { id: "email", name: "Email the printer", type: "", lane: "work", 
       // Yesterday in the Calendar: done is everything that stayed (100%), and
       // the carried task says where it went.
       await page.locator('.views button[data-panel="calendar"]').click();
+      await page.locator(".dd-review-month-grid").waitFor();
       const cell = page.locator(`[data-review-date="${f.last}"]`);
+      if (!(await cell.count())) await page.getByRole("button", { name: "Previous month", exact: true }).click();
       await cell.waitFor();
       await cell.click();
       await page.waitForFunction(() => document.querySelector(".dd-day-progress")?.dataset.completion === "100");

@@ -1,7 +1,6 @@
 // Deadlines (5.46). A Feed note or section can carry the day it is due (`due`).
 // It shows as a small "◆ 8 days left" beside a section's name, above a note
-// (never on the paper), and on that day in the Calendar. Nothing turns red and
-// nothing moves on its own; a passed date just says so.
+// (never on the paper), and on that day in the Calendar.
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -13,10 +12,21 @@ export function DDdueClean(value) {
 
 export const DDdueOf = (item) => DDdueClean(item?.due) || "";
 
+export const DDdueDone = (item) => !!item?.dueDone;
+
+export function DDdueToggleDone(item) {
+  if (!item || typeof item !== "object") return item;
+  if (item.dueDone) {
+    const { dueDone: _old, ...rest } = item;
+    return rest;
+  }
+  return { ...item, dueDone: true };
+}
+
 export function DDdueSet(item, due) {
-  const { due: _old, ...rest } = item || {};
+  const { due: _old, dueDone: _done, ...rest } = item || {};
   const clean = DDdueClean(due);
-  return clean ? { ...rest, due: clean } : rest;
+  return clean ? { ...rest, due: clean, ...(item?.dueDone === true ? { dueDone: true } : {}) } : rest;
 }
 
 const shift = (date, n) => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -24,6 +34,17 @@ const shift = (date, n) => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5)
 export function DDdueDaysLeft(due, today) {
   if (!DDdueClean(due) || !DDdueClean(today)) return null;
   return Math.round((Date.parse(due + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 864e5);
+}
+
+// Urgency classification for Calendar Plan & Deadlines mode:
+// done -> "done", past due -> "overdue", today/tomorrow -> "imminent", 2+ days -> "future".
+export function DDdueUrgency(due, today, done = false) {
+  if (done) return "done";
+  const left = DDdueDaysLeft(due, today);
+  if (left === null) return "future";
+  if (left < 0) return "overdue";
+  if (left <= 1) return "imminent";
+  return "future";
 }
 
 // "8 days left", "tomorrow", "today", "date passed".

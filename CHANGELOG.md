@@ -1,3 +1,15 @@
+## 5.97.0 — 2026-11-30
+Branch: feat/calendar-plan-and-deadlines
+- Calendar upgraded into one unified full-width view with a 2-state mode toggle: **Plan & Deadlines** (default, remembered) and **Daily Report**, keeping Month/Week and Persian/Gregorian switchers working seamlessly in both `en` (LTR) and `fa` (RTL).
+- Replaced the 3-column calendar layout with a spacious full-width calendar and a slide-over **Day Drawer** (closes via backdrop click, close button, or `Escape`, opening as a bottom sheet on mobile).
+- **Plan & Deadlines** mode:
+  - Collapsible top **Radar Strip** that renders only when overdue or today/tomorrow deadlines exist, with one-click jump to date and Day Drawer focus.
+  - Lightweight **Quick Filter Bar** for All / Deadlines only / Reminders only and Board sections (using real section names and tints) with one-click reset.
+  - Calm Month cells showing only deadlines and reminders with urgency color coding (overdue red, today/tomorrow orange, future neutral, reminders purple, done muted + strikethrough).
+  - 7 full-width Week columns cleanly split into a top pinned Deadlines & Reminders zone and a lower Daily Tasks zone.
+  - Direct interactions: `+` Quick-Add on every day (creates a real Board sticky note with `due` in an optional section, a reminder, or a daily task), drag-and-drop rescheduling across Month & Week updating underlying Board/to-do/reminder/Plan sources, inline check-off syncing back to Board (`dueDone`), to-do lists (`- [x]`), reminders, and Plan, and **monthly** repeat reminders with Gregorian/Persian month-end clamping.
+- **Daily Report** mode preserves load heatmap, completion meter, done/total + hours, mood emoji, section color bar, monthly summary strip, weekly review, and day notes inside the same unified full-width + Day Drawer layout.
+
 ## 5.96.0 — 2026-11-29
 Branch: feat/repeat-subtasks-and-doc-copy
 - Repeating tasks keep their steps in sync across days: adding, editing, or removing steps on an Every day task updates the day templates automatically, and each new day starts with all steps unchecked and visible.

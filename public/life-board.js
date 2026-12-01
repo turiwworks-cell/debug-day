@@ -131,7 +131,7 @@ function lifeItems(raw) {
       ...(section && DDbudgetOf(r) ? { budget: DDbudgetOf(r) } : {}),
       ...(!section && DDgoalClean(r.goal) ? { goal: DDgoalClean(r.goal) } : {}),
       // A deadline on a note or a section (deadlines.js).
-      ...(DDdueClean(r.due) ? { due: DDdueClean(r.due) } : {}),
+      ...(DDdueClean(r.due) ? { due: DDdueClean(r.due), ...(r.dueDone === true ? { dueDone: true } : {}) } : {}),
       // Tags on a Feed note: the same tags as tasks (note-tags.js).
       ...(!section && DDtagList(r.tags).length ? { tags: DDtagList(r.tags) } : {}),
       // A photo note keeps only links to files in the person's Drive (board-photos.js).
@@ -386,7 +386,7 @@ export function DDlifeAdd(items, spec) {
       ...(!section ? {at:spec.at || DDtoday(),...(spec.baseW?{baseW:spec.baseW}:{})} : {}),
       ...(!section && ["goal", "note"].includes(spec.role) ? { role: spec.role } : {}),
       ...(!section && DDgoalClean(spec.goal) ? { goal: DDgoalClean(spec.goal) } : {}),
-      ...(DDdueClean(spec.due) ? { due: DDdueClean(spec.due) } : {}),
+      ...(DDdueClean(spec.due) ? { due: DDdueClean(spec.due), ...(spec.dueDone === true ? { dueDone: true } : {}) } : {}),
       ...(!section && DDtagList(spec.tags).length ? { tags: DDtagList(spec.tags) } : {}),
       ...(!section && DDmediaList(spec.media).length ? { media: DDmediaList(spec.media) } : {}),
       ...(spec.style ? { style: { ...spec.style } } : {}),

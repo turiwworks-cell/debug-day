@@ -90,13 +90,23 @@ export function DDtodoDueLabel(due, today, language) {
   return DDdueDate(day, language) + (time ? " · " + time : "") + (left ? " · " + left : "");
 }
 
-// Tasks with a due date that are not done, as Calendar rows (one per task).
-export function DDtodoDueItems(lists) {
+// Tasks with a due date as Calendar rows (one per task).
+// Pass `{ includeDone: true }` when showing completed items muted in Calendar.
+export function DDtodoDueItems(lists, { includeDone = false } = {}) {
   const out = [];
-  for (const { id, text, color } of lists || []) {
+  for (const { id, text, color, parent } of lists || []) {
     DDtodoParse(text).items.forEach((it, i) => {
-      if (!it.due || it.done || !it.text.trim()) return;
-      out.push({ id: "todo:" + id + ":" + i, type: "todo", text: it.text, due: it.due.slice(0, 10), time: it.due.slice(11), color });
+      if (!it.due || (!includeDone && it.done) || !it.text.trim()) return;
+      out.push({
+        id: "todo:" + id + ":" + i,
+        type: "todo",
+        text: it.text,
+        due: it.due.slice(0, 10),
+        time: it.due.slice(11),
+        color,
+        done: !!it.done,
+        ...(parent ? { parent } : {}),
+      });
     });
   }
   return out;
@@ -104,12 +114,67 @@ export function DDtodoDueItems(lists) {
 // Every to-do list in the data: day notes and Feed notes with the to-do style.
 export function DDtodoLists(data) {
   const lists = [];
-  for (const it of data?.setup?.life?.items || []) if (it?.type === "sticky" && it.style?.todo === true) lists.push({ id: "life:" + it.id, text: it.text, color: it.color });
+  for (const it of data?.setup?.life?.items || []) if (it?.type === "sticky" && it.style?.todo === true) lists.push({ id: "life:" + it.id, text: it.text, color: it.color, parent: it.parent || "" });
   for (const [date, day] of Object.entries(data?.days || {})) {
     const styles = day?.canvas?.board4?.styles || {};
-    for (const n of day?.notes || []) if (styles["sticky:" + n.id]?.todo === true) lists.push({ id: date + ":" + n.id, text: n.text, color: n.color });
+    for (const n of day?.notes || []) if (styles["sticky:" + n.id]?.todo === true) lists.push({ id: date + ":" + n.id, text: n.text, color: n.color, parent: "" });
   }
   return lists;
+}
+
+// Parse a Calendar to-do item ID (`todo:life:<id>:<index>` or `todo:<date>:<noteId>:<index>`).
+export function DDtodoParseId(todoId) {
+  const m = /^todo:(life:(.+)|(\d{4}-\d{2}-\d{2}):(.+)):(\d+)$/.exec(String(todoId || ""));
+  if (!m) return null;
+  const index = Number(m[5]);
+  if (!Number.isInteger(index) || index < 0) return null;
+  if (m[2]) return { scope: "life", itemId: m[2], index };
+  return { scope: "day", date: m[3], noteId: m[4], index };
+}
+
+function mutateTodoNote(snapshot, todoId, fn) {
+  const ref = DDtodoParseId(todoId);
+  if (!ref || !snapshot) return snapshot;
+  const readNote = () =>
+    ref.scope === "life"
+      ? (snapshot.setup?.life?.items || []).find((i) => i.id === ref.itemId)
+      : (snapshot.days?.[ref.date]?.notes || []).find((n) => n.id === ref.noteId);
+  const existing = readNote();
+  if (!existing) return snapshot;
+  const parsed = DDtodoParse(existing.text);
+  if (ref.index >= parsed.items.length) return snapshot;
+  const nextItem = fn({ ...parsed.items[ref.index] });
+  if (!nextItem) return snapshot;
+  parsed.items[ref.index] = nextItem;
+  const nextText = DDtodoJoin(parsed);
+  if (nextText === existing.text) return snapshot;
+  const data = structuredClone(snapshot);
+  if (ref.scope === "life") {
+    const target = data.setup.life.items.find((i) => i.id === ref.itemId);
+    if (target) target.text = nextText;
+  } else {
+    const target = data.days[ref.date].notes.find((n) => n.id === ref.noteId);
+    if (target) target.text = nextText;
+  }
+  return data;
+}
+
+// Toggle `- [ ]` ↔ `- [x]` directly in the underlying Board/day to-do note.
+export function DDtodoToggleDue(snapshot, todoId) {
+  return mutateTodoNote(snapshot, todoId, (item) => ({ ...item, done: !item.done }));
+}
+
+// Reschedule a to-do item's `📅YYYY-MM-DD`, preserving any `THH:MM` reminder time.
+export function DDtodoMoveDue(snapshot, todoId, newDate) {
+  const clean = DDdueClean(newDate);
+  if (!clean) return snapshot;
+  return mutateTodoNote(snapshot, todoId, (item) => {
+    const oldClean = DDtodoDueClean(item.due);
+    const time = oldClean.length > 10 ? oldClean.slice(10) : "";
+    const nextDue = clean + time;
+    if (item.due === nextDue) return null;
+    return { ...item, due: nextDue };
+  });
 }
 
 // Reminders: a task with a time says so once, when that time comes, while the

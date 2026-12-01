@@ -46,12 +46,12 @@ export function DDmcpMoreTools(tool, revisionSchema) {
       date: daySchema, feed: { type: "boolean" }, comment_id: str, reply: { type: "string", minLength: 1, maxLength: 2000 },
       done: { type: "boolean" }, delete: { type: "boolean" },
     }, ["comment_id"]),
-    w("add_reminder", "Add a reminder for any day, near or far, once, every week or every other day. Read get_setup first. Requires explicit user intent.", {
-      date: daySchema, title: { type: "string", minLength: 1, maxLength: 300 }, repeat: { type: "string", enum: ["once", "weekly", "alternate"] },
+    w("add_reminder", "Add a reminder for any day, near or far, once, every week, every other day, or every month. Read get_setup first. Requires explicit user intent.", {
+      date: daySchema, title: { type: "string", minLength: 1, maxLength: 300 }, repeat: { type: "string", enum: ["once", "weekly", "alternate", "monthly"] },
     }, ["date", "title"]),
     w("update_reminder", "Edit a reminder (setup.reminders): title, day, repeat, done for a day (date_done) or delete it (delete:true, only when asked).", {
       reminder_id: str, title: { type: "string", minLength: 1, maxLength: 300 }, date: daySchema,
-      repeat: { type: "string", enum: ["once", "weekly", "alternate"] }, done: { type: "boolean" }, date_done: daySchema, delete: { type: "boolean" },
+      repeat: { type: "string", enum: ["once", "weekly", "alternate", "monthly"] }, done: { type: "boolean" }, date_done: daySchema, delete: { type: "boolean" },
     }, ["reminder_id"]),
     w("add_habit", "Add a habit beside the board (Today's habits). Read get_setup first. Requires explicit user intent.", {
       name: { type: "string", minLength: 1, maxLength: 120 }, color: colorSchema, goal_minutes: { type: "integer", minimum: 5, maximum: 600 },

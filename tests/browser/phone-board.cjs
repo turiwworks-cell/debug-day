@@ -19,6 +19,7 @@ const { start, fixture } = require("./harness.cjs");
       assert.ok(box.height >= 900 - 110, "board fills the window: " + box.height);
       assert.equal(await page.locator("#b2.focus-mode").count(), 0, "a computer keeps the board in the page");
       await page.locator(".views button[data-panel=calendar]").click();
+      await page.locator('[data-review-date][aria-current="date"]').click();
       await page.locator("#dd-calendar-day").waitFor();
       assert.deepEqual(errors, []);
       await context.close();

@@ -62,6 +62,8 @@ const spent = (page, date) =>
       await task.waitFor();
       assert.equal(await task.innerText(), "35m focused");
       assert.equal(await page.locator(".dd-review-focused dd").innerText(), "35m");
+      await page.keyboard.press("Escape");
+      await page.locator('[data-day-drawer="open"]').waitFor({ state: "detached" });
       await page.locator('[data-cal-mode="week"]').first().click();
       const week = page.locator("[data-week-focused]");
       await week.waitFor();

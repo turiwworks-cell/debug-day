@@ -2,7 +2,7 @@ import { DDcompletion, DDprogressLabel } from "./planner.js";
 import { DDduration, DDtimeText, DDdefaultMinutes } from "./measure.js";
 import { DDnoteTags, DDtagText } from "./note-tags.js";
 import { DDmediaTitle } from "./media.js";
-import { DDlifeItems } from "./life-board.js";
+import { DDlifeItems, DDsectionTint, DDsectionPath } from "./life-board.js";
 import { DDcarriedText } from "./engine.js";
 import { DDdueOn, DDdueName, DDdueBetween, DDdueText } from "./deadlines.js";
 import { DDtodoDueItems, DDtodoLists } from "./todos.js";
@@ -11,7 +11,23 @@ import { DDaddDays, DDvalidDate } from "./dates.js";
 import { DDspentOf, DDspentText, DDdayFocused } from "./focus-time.js";
 import { DDusualMinutes, DDdayLoad, DDloadName, DDmonthLoad, DDaltDay, DDaltMonth, DDshortTime, DDinstallCalendarLook } from "./calendar-look.js";
 import { DDArchivedNote } from "./archive.js";
-import { DDremindersOn, DDcalDayRows, DDcalRemLines, DDcalOpenFrom, DDremOpenEvent, DDopenReminder, DDopenOnBoard, DDremIcon, DDinstallCalReminders } from "./cal-reminders.js";
+import {
+  DDremindersOn,
+  DDreminderNextOn,
+  DDcalDayRows,
+  DDcalRadarItems,
+  DDcalFilterDay,
+  DDcalQuickAdd,
+  DDcalReschedule,
+  DDcalToggleDone,
+  DDcalRemLines,
+  DDcalOpenFrom,
+  DDremOpenEvent,
+  DDopenReminder,
+  DDopenOnBoard,
+  DDremIcon,
+  DDinstallCalReminders,
+} from "./cal-reminders.js";
 DDinstallCalendarLook();
 DDinstallCalReminders();
 // Calendar and feelings share one selected day. Reading a day never creates it.
@@ -139,14 +155,14 @@ export function DDreviewSummary(day = {}, setup = {}) {
     focused: DDdayFocused(day),
   };
 }
-export function DDreviewReminders(reminders = [], date) {
-  return DDremindersOn(reminders, date);
+export function DDreviewReminders(reminders = [], date, system) {
+  return DDremindersOn(reminders, date, system);
 }
-export function DDreviewSetReminderDone(snapshot, date, reminderId, done) {
+export function DDreviewSetReminderDone(snapshot, date, reminderId, done, system) {
   const reminder = snapshot.setup.reminders?.find(
       (item) => item.id === reminderId,
     ),
-    current = reminder && DDreviewReminders([reminder], date)[0];
+    current = reminder && DDreviewReminders([reminder], date, system)[0];
   if (!DDreviewValidDate(date) || !current || !!current.done === done)
     return snapshot;
   const data = structuredClone(snapshot),
@@ -271,11 +287,8 @@ export function DDreviewScheduleReminder(
   day.blocks.push({
     id: taskId,
     name: reminder.title,
-    // No category (5.85.3): a task made from a reminder starts plain, like every new task.
     type: "",
     lane: reminder.lane || data.setup.lanes?.[0]?.id || "",
-    // Time is optional (5.86.0): the reminder's own length when it has one,
-    // else what Settings › New tasks take says ("No time" by default).
     min: Number(reminder.min) > 0 ? reminder.min : DDdefaultMinutes(data.setup?.preferences),
     note: reminder.note || "",
     pri: 1,
@@ -292,7 +305,6 @@ const DDreviewCategories = [
   ["creative", "Starting & ideas", "شروع و ایده‌ها"],
   ["energy", "Energy & rest", "انرژی و استراحت"],
 ];
-// The same topics name feelings on the Board.
 export const DDfeelingTopics = DDreviewCategories;
 const DDreviewMoods = [
   ["😫", "A hard day", "روز سخت"],
@@ -352,6 +364,279 @@ function DDreviewUI(R, language) {
       ),
   };
 }
+
+// Collapsible Top Radar Strip: renders ONLY when >=1 overdue or today/tomorrow deadline exists.
+function DDCalRadar({ React: R, dueItems, today, language, onJump }) {
+  const { h, t, n } = DDreviewUI(R, language);
+  const [open, setOpen] = R.useState(false);
+  const radar = R.useMemo(() => DDcalRadarItems(dueItems, today, language), [dueItems, today, language]);
+  if (!radar.all.length) return null;
+  return h(
+    "div",
+    {
+      className: "dd-cal-radar",
+      "data-cal-radar": radar.all.length,
+      "data-has-overdue": radar.overdue.length > 0 ? "true" : undefined,
+      "data-open": open ? "true" : undefined,
+      role: "region",
+      "aria-label": t("Overdue and upcoming deadlines", "ددلاین‌های عقب‌افتاده و نزدیک"),
+    },
+    h(
+      "button",
+      {
+        type: "button",
+        className: "dd-cal-radar-head",
+        "data-cal-radar-toggle": true,
+        "aria-expanded": open,
+        onClick: () => setOpen((v) => !v),
+      },
+      h(
+        "span",
+        { className: "dd-cal-radar-counts" },
+        radar.overdue.length > 0 &&
+          h(
+            "span",
+            { className: "dd-cal-radar-badge", "data-urgency": "overdue" },
+            n(radar.overdue.length) + " " + t("overdue", "عقب‌افتاده"),
+          ),
+        radar.imminent.length > 0 &&
+          h(
+            "span",
+            { className: "dd-cal-radar-badge", "data-urgency": "imminent" },
+            n(radar.imminent.length) + " " + t("today / tomorrow", "امروز / فردا"),
+          ),
+      ),
+      h("span", { className: "dd-cal-radar-chevron", "aria-hidden": true }, "▾"),
+    ),
+    open &&
+      h(
+        "ul",
+        { className: "dd-cal-radar-list" },
+        radar.all.map((entry) =>
+          h(
+            "li",
+            { key: entry.id },
+            h(
+              "button",
+              {
+                type: "button",
+                "data-cal-radar-item": entry.id,
+                "data-urgency": entry.urgency,
+                onClick: () => onJump(entry),
+              },
+              h("span", { dir: "auto" }, entry.title),
+              h("small", null, DDdueText(entry.due, today, language)),
+            ),
+          ),
+        ),
+      ),
+  );
+}
+
+// Quick Filter Bar: Type (All / Deadlines only / Reminders only) + Board section pills.
+function DDCalFilterBar({ React: R, filters, onChange, lifeItems, language }) {
+  const { h, t } = DDreviewUI(R, language);
+  const sections = R.useMemo(
+    () =>
+      (lifeItems || [])
+        .filter((i) => i.type === "section" && String(i.text || "").trim())
+        .map((s) => ({
+          id: s.id,
+          name: DDsectionPath(lifeItems, s.id, 24).short,
+          color: DDsectionTint(lifeItems, s.id)?.fill || "var(--ink-3)",
+        })),
+    [lifeItems],
+  );
+  const active = filters.type !== "all" || !!filters.section;
+  return h(
+    "div",
+    {
+      className: "dd-cal-filters",
+      "data-cal-filters": true,
+      "data-cal-filters-active": active ? "true" : undefined,
+      role: "region",
+      "aria-label": t("Filter calendar", "فیلتر تقویم"),
+    },
+    h(
+      "div",
+      { className: "dd-cal-filter-group", role: "group", "aria-label": t("Filter by type", "فیلتر بر اساس نوع") },
+      [
+        ["all", t("All", "همه")],
+        ["deadlines", t("Deadlines only", "فقط ددلاین‌ها")],
+        ["reminders", t("Reminders only", "فقط یادآورها")],
+      ].map(([id, label]) =>
+        h(
+          "button",
+          {
+            key: id,
+            type: "button",
+            "data-cal-filter-type": id,
+            "aria-pressed": filters.type === id,
+            onClick: () => onChange({ ...filters, type: id }),
+          },
+          label,
+        ),
+      ),
+    ),
+    sections.length > 0 && h("span", { className: "dd-cal-filter-sep", "aria-hidden": true }),
+    sections.length > 0 &&
+      h(
+        "div",
+        { className: "dd-cal-filter-group", role: "group", "aria-label": t("Filter by section", "فیلتر بر اساس سکشن") },
+        sections.slice(0, 10).map((s) =>
+          h(
+            "button",
+            {
+              key: s.id,
+              type: "button",
+              "data-cal-filter-section": s.id,
+              "aria-pressed": filters.section === s.id,
+              onClick: () => onChange({ ...filters, section: filters.section === s.id ? "" : s.id }),
+            },
+            h("span", { className: "dd-cal-filter-dot", style: { background: s.color }, "aria-hidden": true }),
+            h("span", { dir: "auto" }, s.name),
+          ),
+        ),
+      ),
+    active &&
+      h(
+        "button",
+        {
+          type: "button",
+          className: "dd-cal-filter-reset",
+          "data-cal-filter-reset": true,
+          onClick: () => onChange({ type: "all", section: "" }),
+        },
+        t("Reset", "پاک کردن فیلتر"),
+      ),
+  );
+}
+
+// Quick-Add Popover (+) for any day in Month or Week view.
+function DDCalQuickAddPopover({ React: R, date, system, language, lifeItems, onSubmit, onClose }) {
+  const { h, fa, t } = DDreviewUI(R, language);
+  const [kind, setKind] = R.useState("deadline");
+  const [title, setTitle] = R.useState("");
+  const [sectionId, setSectionId] = R.useState("");
+  const [repeat, setRepeat] = R.useState("once");
+  const [note, setNote] = R.useState("");
+  const inputRef = R.useRef(null);
+  const sections = R.useMemo(
+    () =>
+      (lifeItems || [])
+        .filter((i) => i.type === "section" && String(i.text || "").trim())
+        .map((s) => ({ id: s.id, name: DDsectionPath(lifeItems, s.id, 30).full })),
+    [lifeItems],
+  );
+  R.useEffect(() => {
+    inputRef.current?.focus();
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  function handle(e) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    onSubmit({ kind, date, title: title.trim(), sectionId, repeat, note });
+    onClose();
+  }
+  return h(
+    "div",
+    {
+      className: "dd-cal-quick-backdrop",
+      onClick: (e) => { if (e.target === e.currentTarget) onClose(); },
+    },
+    h(
+      "div",
+      {
+        className: "dd-cal-quick-pop",
+        role: "dialog",
+        "aria-modal": true,
+        "aria-label": t("Quick add", "افزودن سریع"),
+        dir: fa ? "rtl" : "ltr",
+        "data-quick-add-dialog": date,
+      },
+      h(
+        "header",
+        null,
+        h("h3", null, DDreviewDateLabel(date, language, system)),
+        h("button", { type: "button", className: "dd-day-drawer-close", "aria-label": t("Close", "بستن"), onClick: onClose }, "×"),
+      ),
+      h(
+        "div",
+        { className: "dd-cal-quick-tabs", role: "group", "aria-label": t("Item type", "نوع مورد") },
+        [
+          ["deadline", t("Deadline", "ددلاین")],
+          ["reminder", t("Reminder", "یادآور")],
+          ["task", t("Task", "کار")],
+        ].map(([id, label]) =>
+          h("button", { key: id, type: "button", "data-quick-kind": id, "aria-pressed": kind === id, onClick: () => setKind(id) }, label),
+        ),
+      ),
+      h(
+        "form",
+        { className: "dd-cal-quick-form", onSubmit: handle },
+        h(
+          "label",
+          null,
+          kind === "deadline" ? t("Deadline title (saved as a Board note)", "عنوان ددلاین (نوت در برد)") : kind === "reminder" ? t("Reminder title", "عنوان یادآور") : t("Task name", "نام کار"),
+          h("input", {
+            ref: inputRef,
+            value: title,
+            maxLength: 300,
+            dir: "auto",
+            "data-quick-title": true,
+            placeholder: kind === "deadline" ? t("e.g. Deliver cover art", "مثلاً تحویل کاور") : kind === "reminder" ? t("e.g. Pay studio rent", "مثلاً پرداخت اجاره") : t("One thing to do…", "یک کار برای انجام دادن…"),
+            onChange: (e) => setTitle(e.target.value),
+          }),
+        ),
+        kind === "deadline" &&
+          h(
+            "label",
+            null,
+            t("Board section (optional)", "سکشن برد (اختیاری)"),
+            h(
+              "select",
+              { value: sectionId, "data-quick-section": true, onChange: (e) => setSectionId(e.target.value) },
+              h("option", { value: "" }, t("Free on Board", "آزاد روی برد")),
+              sections.map((s) => h("option", { key: s.id, value: s.id }, s.name)),
+            ),
+          ),
+        kind === "reminder" &&
+          h(
+            R.Fragment,
+            null,
+            h(
+              "label",
+              null,
+              t("Repeat", "تکرار"),
+              h(
+                "select",
+                { value: repeat, "data-quick-repeat": true, onChange: (e) => setRepeat(e.target.value) },
+                h("option", { value: "once" }, t("This day only", "فقط این روز")),
+                h("option", { value: "weekly" }, t("Every week", "هر هفته")),
+                h("option", { value: "alternate" }, t("Every other day", "یک روز در میان")),
+                h("option", { value: "monthly" }, t("Every month", "ماهانه")),
+              ),
+            ),
+            h(
+              "label",
+              null,
+              t("Note (optional)", "یادداشت (اختیاری)"),
+              h("input", { value: note, maxLength: 500, dir: "auto", "data-quick-note": true, onChange: (e) => setNote(e.target.value) }),
+            ),
+          ),
+        h(
+          "div",
+          { className: "dd-cal-quick-actions" },
+          h("button", { type: "button", className: "btn", onClick: onClose }, t("Cancel", "لغو")),
+          h("button", { type: "submit", className: "btn solid", disabled: !title.trim(), "data-quick-submit": true }, t("Add", "افزودن")),
+        ),
+      ),
+    ),
+  );
+}
+
 function DDReviewCalendar({
   React: R,
   data,
@@ -359,29 +644,28 @@ function DDReviewCalendar({
   today,
   language,
   onSelect,
+  onOpenDay,
   feelingsOnly = false,
-  panelId,
   mode,
   onMode,
+  viewMode = "plan",
+  filters = { type: "all", section: "" },
+  system,
+  onSystemChange,
   onMonth: reportMonth,
+  onQuickAdd,
+  onToggleItem,
+  onReschedule,
   setData,
   onToast,
 }) {
   const { h, fa, t, n } = DDreviewUI(R, language),
     lifeItems = DDlifeItems(data.setup),
-    // To-do tasks with a due date show on their day with the deadlines (5.65).
-    dueItems = [...lifeItems, ...DDtodoDueItems(DDtodoLists(data))],
-    [preference, setPreference] = R.useState(() =>
-      DDreviewLocal("debug-day:review-calendar", null),
-    );
-  const system = ["persian", "gregory"].includes(preference)
-    ? preference
-    : fa
-      ? "persian"
-      : "gregory";
-  const [anchor, setAnchor] = R.useState(date),
+    dueItems = R.useMemo(() => [...lifeItems, ...DDtodoDueItems(DDtodoLists(data), { includeDone: true })], [data]),
+    [anchor, setAnchor] = R.useState(date),
+    [dragOver, setDragOver] = R.useState(null),
+    dragRef = R.useRef(null),
     root = R.useRef(null),
-    // Saturday with the Persian calendar, Monday with the Gregorian (5.86.3).
     weekStart = system === "persian" ? 6 : 1;
   R.useEffect(() => setAnchor(date), [date]);
   const month = R.useMemo(
@@ -392,21 +676,18 @@ function DDReviewCalendar({
   const tabDate = month.cells.some((cell) => cell.date === date)
     ? date
     : month.start;
-  function select(value, scroll = false) {
+  function select(value, openDrawer = true) {
     if (!DDreviewValidDate(value)) return;
     setAnchor(value);
-    onSelect(value);
-    if (scroll && matchMedia("(max-width:700px)").matches)
-      requestAnimationFrame(() =>
-        document.getElementById(panelId)?.scrollIntoView({
-          block: "start",
-          behavior: matchMedia("(prefers-reduced-motion:reduce)").matches
-            ? "auto"
-            : "smooth",
-        }),
-      );
+    if (openDrawer && onOpenDay) onOpenDay(value);
+    else onSelect(value);
   }
   function key(event, cell) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      select(cell.date, true);
+      return;
+    }
     const offsets = {
       ArrowLeft: fa ? 1 : -1,
       ArrowRight: fa ? -1 : 1,
@@ -417,15 +698,26 @@ function DDReviewCalendar({
     event.preventDefault();
     event.stopPropagation();
     const next = DDreviewShift(cell.date, offsets[event.key]);
-    select(next);
+    select(next, false);
     requestAnimationFrame(() =>
       root.current?.querySelector('[data-review-date="' + next + '"]')?.focus(),
     );
   }
-  const usual = R.useMemo(() => DDusualMinutes(data.days, today), [data.days, today]),
+  function handleDrop(targetDate, e) {
+    e.preventDefault();
+    setDragOver(null);
+    let move = dragRef.current;
+    if (!move) try { move = JSON.parse(e.dataTransfer.getData("text/plain")); } catch {}
+    dragRef.current = null;
+    if (!move || !move.kind || !move.id || move.from === targetDate) return;
+    onReschedule?.(move, targetDate);
+  }
+  const isPlan = !feelingsOnly && viewMode === "plan",
+    isReport = !feelingsOnly && viewMode === "report",
+    usual = R.useMemo(() => DDusualMinutes(data.days, today), [data.days, today]),
     monthDates = month.cells.filter((cell) => cell.inMonth).map((cell) => cell.date),
-    monthLoad = DDmonthLoad(data.days, monthDates, usual, today),
-    topLabel = monthLoad.top && monthLoad.top.level >= 3
+    monthLoad = isReport ? DDmonthLoad(data.days, monthDates, usual, today) : null,
+    topLabel = monthLoad?.top && monthLoad.top.level >= 3
       ? DDreviewFormatter(language, system, { weekday: "short", day: "numeric" }).format(new Date(monthLoad.top.date + "T12:00:00Z"))
       : "";
   return h(
@@ -471,7 +763,7 @@ function DDReviewCalendar({
           ),
           h(
             "button",
-            { type: "button", onClick: () => select(today, true) },
+            { type: "button", onClick: () => select(today, false) },
             t("Today", "امروز"),
           ),
           h(
@@ -495,16 +787,13 @@ function DDReviewCalendar({
               role: "radio",
               "aria-checked": system === id,
               "data-calendar-system": id,
-              onClick: () => {
-                setPreference(id);
-                DDreviewRemember("debug-day:review-calendar", id);
-              },
+              onClick: () => onSystemChange?.(id),
             }, label),
           ),
         ),
       ),
     ),
-    !feelingsOnly &&
+    isReport &&
       h(
         "ul",
         { className: "dd-cal-summary", "aria-label": t("This month", "این ماه") },
@@ -513,7 +802,6 @@ function DDReviewCalendar({
         monthLoad.full > 0 && h("li", null, h("b", null, n(monthLoad.full)), t(monthLoad.full === 1 ? "full day" : "full days", "روز پر")),
         topLabel && h("li", null, t("Fullest: ", "پرترین: "), h("b", null, topLabel)),
       ),
-    // A month in the archive says so, with Bring back (5.91.0).
     !feelingsOnly &&
       h(DDArchivedNote, { React: R, data, from: month.start, to: DDreviewShift(month.start, month.length - 1), setData, onToast, language, scope: "month" }),
     h(
@@ -545,55 +833,60 @@ function DDReviewCalendar({
           summary = DDreviewSummary(day, data.setup),
           load = DDdayLoad(day, usual),
           due = feelingsOnly ? [] : DDdueOn(dueItems, cell.date),
-          remList = feelingsOnly ? [] : DDreviewReminders(data.setup.reminders, cell.date),
-          // Each reminder by name (5.84): the Calendar's own, then to-do tasks with a time.
-          dayRows = DDcalDayRows(remList, due, language),
-          reminders = dayRows.rows.length,
-          worries = (data.setup.worries || []).filter(
-            (item) => item.createdAt === cell.date,
-          ).length,
+          remList = feelingsOnly ? [] : DDreviewReminders(data.setup.reminders, cell.date, system),
+          rawRows = DDcalDayRows(remList, due, language, today),
+          filtered = isPlan ? DDcalFilterDay(rawRows, filters, lifeItems) : rawRows,
+          reminders = filtered.rows.length,
+          deadlines = filtered.deadlines,
           feelingCount = summary.feelings,
           other =
             day?.journal || summary.notes
               ? t("Note", "یادداشت")
               : day?.focus
                 ? t("Focus", "هدف")
-                : worries
-                  ? t("Worry", "نگرانی")
-                  : reminders
-                    ? t("Reminder", "یادآور")
-                    : "";
+                : "";
         return h(
-          "button",
+          "div",
           {
             key: cell.date,
-            type: "button",
+            role: "button",
             "data-review-date": cell.date,
-            "data-load": feelingsOnly ? undefined : load.level,
+            "data-load": isReport ? load.level : undefined,
             "data-reminders": reminders || undefined,
-            "data-all-done": load.allDone || undefined,
+            "data-all-done": isReport && load.allDone ? "true" : undefined,
             "aria-pressed": cell.date === date,
             tabIndex: cell.date === tabDate ? 0 : -1,
             "aria-current": cell.date === today ? "date" : undefined,
-            disabled: !DDreviewValidDate(cell.date),
             "aria-label":
               DDreviewDateLabel(cell.date, language, system) +
-              (!feelingsOnly && load.tasks
+              (isReport && load.tasks
                 ? " · " + n(load.done) + t(" of ", " از ") + n(load.tasks) + t(" tasks done", " کار انجام شده") + " · " + DDloadName(load.level, language)
                 : "") +
               (feelingCount ? " · " + n(feelingCount) + t(feelingCount === 1 ? " feeling" : " feelings", " احساس") : "") +
-              (reminders ? t(" · reminder: ", " · یادآور: ") + dayRows.rows.map((r) => (r.time ? r.time + " " : "") + r.title).join(", ") : "") +
-              (other ? " · " + other : "") +
-              (due.length ? t(" · deadline: ", " · ددلاین: ") + due.map((i) => DDdueName(i, language)).join(", ") : ""),
+              (reminders ? t(" · reminder: ", " · یادآور: ") + filtered.rows.map((r) => (r.time ? r.time + " " : "") + r.title).join(", ") : "") +
+              (deadlines.length ? t(" · deadline: ", " · ددلاین: ") + deadlines.map((i) => DDdueName(i, language)).join(", ") : ""),
             className:
               "dd-review-date" +
               (cell.inMonth ? "" : " outside") +
-              (cell.date === today ? " today" : ""),
-            // A click on a reminder's line opens that reminder; anywhere else picks the day.
+              (cell.date === today ? " today" : "") +
+              (dragOver === cell.date ? " drag-over" : ""),
+            onDragOver: isPlan ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dragOver !== cell.date) setDragOver(cell.date); } : undefined,
+            onDragLeave: isPlan ? (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(null); } : undefined,
+            onDrop: isPlan ? (e) => handleDrop(cell.date, e) : undefined,
             onClick: (event) => {
+              if (event.target.closest?.("[data-cal-check],[data-cal-quick-add]")) return;
               const line = event.target.closest?.("[data-cal-open]");
-              select(cell.date, event.detail > 0 && !line);
-              if (line) DDcalOpenFrom(line, cell.date, due);
+              if (line) {
+                const kind = line.getAttribute("data-cal-open");
+                if (kind === "reminder") {
+                  select(cell.date, true);
+                  DDcalOpenFrom(line, cell.date, due);
+                } else {
+                  DDcalOpenFrom(line, cell.date, due);
+                }
+                return;
+              }
+              select(cell.date, true);
             },
             onKeyDown: (event) => key(event, cell),
           },
@@ -608,46 +901,59 @@ function DDReviewCalendar({
             ),
             h(
               "span",
-              { className: "dd-cal-marks", "aria-hidden": true },
-              due.length > 0 && h("span", { className: "dd-cal-due", "data-cal-due": cell.date }, "◆"),
-              day?.mood && h("span", { className: "dd-review-date-mood" }, day.mood),
+              { className: "dd-cal-marks" },
+              isReport && day?.mood && h("span", { className: "dd-review-date-mood", "aria-hidden": true }, day.mood),
+              !feelingsOnly && onQuickAdd && h("button", {
+                type: "button",
+                className: "dd-cal-quick-add-btn",
+                "data-cal-quick-add": cell.date,
+                "aria-label": t("Quick add on ", "افزودن سریع در ") + cell.date,
+                title: t("Quick add", "افزودن سریع"),
+                onClick: (e) => { e.stopPropagation(); onQuickAdd(cell.date); },
+              }, "+"),
             ),
           ),
           h(
             "span",
-            { className: "dd-cal-body", "aria-hidden": true },
-            !feelingsOnly && DDcalRemLines(h, { rows: dayRows.rows, deadlines: dayRows.deadlines, date: cell.date, language, max: load.tasks ? 2 : 3 }),
-            !feelingsOnly && !load.tasks && !reminders && other && h("span", { className: "dd-cal-word" }, other),
-            !feelingsOnly &&
+            { className: "dd-cal-body" },
+            // Mode 1 (Plan & Deadlines): ONLY Deadlines & Reminders — zero daily report noise.
+            isPlan && DDcalRemLines(h, {
+              rows: filtered.rows,
+              deadlines,
+              date: cell.date,
+              language,
+              max: 4,
+              interactive: true,
+              onToggle: onToggleItem,
+              onDragStart: (payload) => { dragRef.current = payload; },
+              onDragEnd: () => { dragRef.current = null; setDragOver(null); },
+            }),
+            // Mode 2 (Daily Report): load heatmap, progress bar, done/total + hours, section bar — no full deadline/reminder list competition.
+            isReport && !load.tasks && other && h("span", { className: "dd-cal-word", "aria-hidden": true }, other),
+            isReport &&
               load.tasks > 0 &&
               h(
                 "span",
-                { className: "dd-cal-meta" },
+                { className: "dd-cal-meta", "aria-hidden": true },
                 h("span", null, load.allDone ? h("span", { className: "dd-cal-check" }, "✓ ") : null, h("b", null, n(load.done)), "/" + n(load.tasks)),
                 load.planned > 0 && h("span", null, DDshortTime(load.planned, language)),
               ),
-            // The bar is the day's Progress, the same number as its percent (5.85.3).
-            !feelingsOnly && load.tasks > 0 && h("span", { className: "dd-cal-meter" }, h("i", { style: { width: summary.completionPct + "%" } })),
-            !feelingsOnly && h(DDCalSections, { React: R, day, items: lifeItems }),
-          ),
-          h(
-            "small",
-            null,
-            !feelingsOnly &&
-              summary.tasks > 0 &&
-              h("span", null, n(summary.tasks), t(summary.tasks === 1 ? " task" : " tasks", " کار")),
-            feelingCount > 0 &&
-              h(
-                "span",
-                { className: "dd-review-has-feeling" },
-                n(feelingCount),
-                t(feelingCount === 1 ? " feeling" : " feelings", " حس"),
-              ),
+            isReport && load.tasks > 0 && h("span", { className: "dd-cal-meter", "aria-hidden": true }, h("i", { style: { width: summary.completionPct + "%" } })),
+            isReport && h(DDCalSections, { React: R, day, items: lifeItems }),
           ),
         );
       }),
     ),
-    !feelingsOnly &&
+    isPlan &&
+      h(
+        "div",
+        { className: "dd-cal-legend" },
+        h("span", null, h("i", { className: "dd-cal-legend-dot", "data-urgency": "overdue" }), t("Overdue", "عقب‌افتاده")),
+        h("span", null, h("i", { className: "dd-cal-legend-dot", "data-urgency": "imminent" }), t("Today / Tomorrow", "امروز / فردا")),
+        h("span", null, h("i", { className: "dd-cal-legend-dot", "data-urgency": "future" }), t("Upcoming", "آینده")),
+        h("span", null, h("i", { className: "dd-cal-legend-dot", "data-urgency": "reminder" }), t("Reminder", "یادآور")),
+      ),
+    isReport &&
       h(
         "div",
         { className: "dd-cal-legend" },
@@ -659,135 +965,26 @@ function DDReviewCalendar({
       ),
   );
 }
-const DDbell = (h) =>
-  h("svg", { viewBox: "0 0 16 16", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
-    h("path", { d: "M4 11.5V7.2a4 4 0 0 1 8 0v4.3l1.2 1.3H2.8z" }), h("path", { d: "M6.6 14.2a1.6 1.6 0 0 0 2.8 0" }));
+
 // The next day a reminder comes on, from `from` on ("" when it has passed).
-export function DDreminderNext(reminder, from) {
-  if (!DDreviewValidDate(reminder?.date) || !DDreviewValidDate(from)) return "";
-  if (reminder.date >= from) return reminder.date;
-  const step = reminder.repeat === "weekly" ? 7 : reminder.repeat === "alternate" ? 2 : 0;
-  if (!step) return "";
-  const days = Math.round((Date.parse(from + "T12:00:00Z") - Date.parse(reminder.date + "T12:00:00Z")) / 86400000);
-  return DDreviewShift(reminder.date, Math.ceil(days / step) * step);
+export function DDreminderNext(reminder, from, system) {
+  return DDreminderNextOn(reminder, from, system);
 }
 // Everything coming, on any date (5.75): each reminder's next day and every
 // deadline (Feed notes and to-do tasks) from today on, soonest first.
-export function DDcalComing(reminders = [], dueItems = [], today) {
+export function DDcalComing(reminders = [], dueItems = [], today, system) {
   const rows = new Map(), row = (date) => {
     if (!rows.has(date)) rows.set(date, { date, items: [], due: [] });
     return rows.get(date);
   };
   for (const r of reminders || []) {
-    const date = DDreminderNext(r, today), item = date && DDreviewReminders([r], date)[0];
+    const date = DDreminderNext(r, today, system), item = date && DDreviewReminders([r], date, system)[0];
     if (item) row(date).items.push(item);
   }
   for (const d of DDdueBetween(dueItems, today, null)) row(d.due).due.push(d);
   return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
-// Reminders and deadlines beside the grid (5.58): everything coming, on any
-// date, or only this month's. A click picks that day.
-function DDCalReminders({ React: R, data, date, today, language, month, onSelectDay }) {
-  const { h, t, n } = DDreviewUI(R, language),
-    [range, setRange] = R.useState(() => (DDreviewLocal("debug-day:cal-reminders", "coming") === "month" ? "month" : "coming")),
-    [openId, setOpenId] = R.useState(null);
-  // The reminder open in the day panel is marked here too.
-  R.useEffect(() => {
-    const go = (event) => setOpenId(event.detail?.id || null);
-    window.addEventListener(DDremOpenEvent, go);
-    return () => window.removeEventListener(DDremOpenEvent, go);
-  }, []);
-  if (!month) return null;
-  const system = month.system,
-    dueItems = [...DDlifeItems(data.setup), ...DDtodoDueItems(DDtodoLists(data))],
-    days = range === "coming"
-      ? DDcalComing(data.setup.reminders, dueItems, today)
-      : month.cells
-          .filter((cell) => cell.inMonth)
-          .map((cell) => ({ date: cell.date, items: DDreviewReminders(data.setup.reminders, cell.date), due: DDdueOn(dueItems, cell.date) }))
-          .filter((row) => row.items.length || row.due.length),
-    count = days.reduce((sum, row) => sum + row.items.length + row.due.length, 0),
-    thisYear = today.slice(0, 4),
-    label = (value) =>
-      DDreviewFormatter(language, system, { weekday: "short", day: "numeric", month: "short", ...(value.slice(0, 4) !== thisYear ? { year: "numeric" } : {}) }).format(new Date(value + "T12:00:00Z")),
-    pick = (value) => { setRange(value); DDreviewRemember("debug-day:cal-reminders", value); };
-  return h(
-    "aside",
-    { className: "dd-cal-reminders", "aria-label": range === "coming" ? t("Reminders and deadlines coming", "یادآورها و ددلاین‌های پیش رو") : t("Reminders this month", "یادآورهای این ماه") },
-    h("header", null, h("h2", null, DDbell(h), t("Reminders", "یادآورها")), count > 0 && h("span", { className: "dd-cal-count" }, n(count))),
-    h("div", { className: "dd-cal-range", role: "group", "aria-label": t("Which reminders", "کدام یادآورها") },
-      h("button", { type: "button", "data-cal-range": "coming", "aria-pressed": range === "coming", onClick: () => pick("coming") }, t("Coming", "پیش رو")),
-      h("button", { type: "button", "data-cal-range": "month", "aria-pressed": range === "month", onClick: () => pick("month") }, t("This month", "این ماه"))),
-    !days.length
-      ? h("p", { className: "dd-cal-reminders-empty" }, range === "coming"
-          ? t("Nothing coming. Pick any day and add a reminder, or give a note a deadline.", "چیزی پیش رو نیست. هر روزی را انتخاب کن و یادآور بگذار، یا به یک نوت ددلاین بده.")
-          : t("No reminders this month. Pick a day and add one under Reminders.", "این ماه یادآوری نیست. یک روز را انتخاب کن و از بخش یادآورها اضافه کن."))
-      : h(
-          "ol",
-          null,
-          days.map((row) => {
-            // A day, then each of its reminders as its own row: a tap opens that reminder (5.84).
-            const rows = DDcalDayRows(row.items, row.due, language);
-            return h(
-              "li",
-              { key: row.date, "data-past": row.date < today || undefined, "data-today": row.date === today || undefined },
-              h(
-                "button",
-                { type: "button", "data-cal-reminder-day": row.date, "aria-pressed": row.date === date, onClick: () => onSelectDay(row.date) },
-                h("time", { dateTime: row.date }, row.date === today ? t("Today", "امروز") : label(row.date) + (range === "coming" && row.date > today ? " · " + DDdueText(row.date, today, language) : "")),
-              ),
-              h(
-                "ul",
-                null,
-                rows.rows.map((item) =>
-                  h(
-                    "li",
-                    { key: item.kind + ":" + item.id },
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "dd-cal-reminder",
-                        "data-cal-open-reminder": item.kind === "reminder" ? item.id : undefined,
-                        "data-cal-open-todo": item.kind === "timed" ? item.id : undefined,
-                        "data-done": item.done || undefined,
-                        "data-open": (item.kind === "reminder" && openId === item.id && row.date === date) || undefined,
-                        "aria-label": (item.time ? item.time + " · " : "") + item.title + " · " + (item.kind === "timed" ? t("open on the Board", "باز کردن در برد") : t("open reminder", "باز کردن یادآور")),
-                        onClick: () => {
-                          if (item.kind === "timed") { DDopenOnBoard(item.item); return; }
-                          onSelectDay(row.date);
-                          DDopenReminder(item.id, row.date);
-                        },
-                      },
-                      DDremIcon(h, item.kind, item.done, 13),
-                      item.time && h("time", null, item.time),
-                      h("span", { dir: "auto" }, item.title),
-                      item.repeat === "weekly" || item.repeat === "alternate"
-                        ? h("i", { title: item.repeat === "weekly" ? t("Every week", "هر هفته") : t("Every other day", "یک روز در میان"), "aria-hidden": true }, "↻")
-                        : null,
-                      h("i", { className: "dd-rem-go", "aria-hidden": true }),
-                    ),
-                  ),
-                ),
-                rows.deadlines.map((item) =>
-                  h(
-                    "li",
-                    { key: "due:" + item.id },
-                    h(
-                      "button",
-                      { type: "button", className: "dd-cal-reminder dd-cal-deadline", "data-cal-deadline": item.id, dir: "auto", title: t("Deadline · open on the Board", "ددلاین · باز کردن در برد"), onClick: () => DDopenOnBoard(item) },
-                      DDremIcon(h, "due", false, 13),
-                      h("span", { dir: "auto" }, DDdueName(item, language)),
-                      h("i", { className: "dd-rem-go", "aria-hidden": true }),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
-        ),
-  );
-}
+
 function DDReviewMood({ React: R, data, date, language, setData, playful }) {
   const { h, t } = DDreviewUI(R, language),
     mood = data.days[date]?.mood || "";
@@ -1389,6 +1586,63 @@ export function DDFeelingsPanel({
     }),
   );
 }
+
+// Deadlines section inside the Day Drawer (with inline check-off + click to open on Board).
+function DDReviewDeadlines({ React: R, deadlines, today, language, onToggleItem, focusDeadlineId }) {
+  const { h, t, n } = DDreviewUI(R, language);
+  if (!deadlines.length) return null;
+  return h(
+    "section",
+    { className: "dd-review-deadlines", "aria-label": t("Deadlines", "ددلاین‌ها") },
+    h(
+      "header",
+      null,
+      h("h2", null, DDremIcon(h, "due", false, 13), t("Deadlines", "ددلاین‌ها")),
+      h("span", { className: "dd-rem-count" }, n(deadlines.length)),
+    ),
+    h(
+      "ul",
+      { className: "dd-drawer-deadline-list" },
+      deadlines.map((item) => {
+        const title = DDdueName(item, language);
+        return h(
+          "li",
+          {
+            key: item.id,
+            className: "dd-drawer-deadline",
+            "data-drawer-deadline": item.id,
+            "data-urgency": item.urgency,
+            "data-done": item.done || undefined,
+            "data-focused": focusDeadlineId === item.id ? "true" : undefined,
+          },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "dd-drawer-deadline-check",
+              "data-drawer-deadline-check": item.id,
+              "aria-pressed": !!item.done,
+              "aria-label": (item.done ? t("Mark not done: ", "انجام‌نشده: ") : t("Mark done: ", "انجام شد: ")) + title,
+              onClick: () => onToggleItem?.({ kind: "due", id: item.id }, item.due),
+            },
+            item.done ? "✓" : "",
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "dd-drawer-deadline-open",
+              onClick: () => DDopenOnBoard(item),
+            },
+            h("span", { dir: "auto" }, title),
+            h("small", null, DDdueText(item.due, today, language) + " · " + t("Open on Board", "باز کردن در برد")),
+          ),
+        );
+      }),
+    ),
+  );
+}
+
 function DDReviewTasks({
   React: R,
   playful,
@@ -1485,7 +1739,6 @@ function DDReviewTasks({
           h(
             "span",
             { className: "dd-review-minutes" },
-            // A task carried on says where it went (5.86.2).
             block.carriedTo
               ? DDcarriedText(block, language)
               : block.measure === "count"
@@ -1494,7 +1747,6 @@ function DDReviewTasks({
                 ? t("Waiting", "در انتظار")
                 : DDtimeText(block.min, language),
           ),
-          // Time focused on it with the timer (5.88.0).
           DDspentOf(block) >= 60 && h("span", { className: "dd-review-spent", "data-spent": DDspentOf(block) }, DDspentText(DDspentOf(block), language)),
         ),
         h(
@@ -1573,10 +1825,12 @@ function DDReviewReminders({
   React: R,
   data,
   date,
+  system,
   language,
   setData,
   onScheduleReminder,
   onSelectDay,
+  onToggleItem,
   onToast,
   first = false,
 }) {
@@ -1585,13 +1839,11 @@ function DDReviewReminders({
     [repeat, setRepeat] = R.useState("once"),
     [on, setOn] = R.useState(date),
     [armed, setArmed] = R.useState(null),
-    // The reminder that is open (5.84): { id, date }. It stays open only on its own day.
     [open, setOpen] = R.useState(null),
     [draft, setDraft] = R.useState(null),
     root = R.useRef(null),
-    reminders = DDreviewReminders(data.setup.reminders, date),
-    // To-do tasks with a time on this day are reminders too; they open where they live, on the Board.
-    timed = DDcalDayRows([], DDdueOn([...DDlifeItems(data.setup), ...DDtodoDueItems(DDtodoLists(data))], date), language).rows,
+    reminders = DDreviewReminders(data.setup.reminders, date, system),
+    timed = DDcalDayRows([], DDdueOn([...DDlifeItems(data.setup), ...DDtodoDueItems(DDtodoLists(data), { includeDone: true })], date), language).rows,
     openId = open && open.date === date ? open.id : null,
     current = openId && (data.setup.reminders || []).find((item) => item.id === openId);
   R.useEffect(() => {
@@ -1600,7 +1852,6 @@ function DDReviewReminders({
     setOn(date);
     setArmed(null);
   }, [date]);
-  // Opened from the month, the week or the list beside it.
   R.useEffect(() => {
     const go = (event) => {
       const d = event.detail || {};
@@ -1635,26 +1886,23 @@ function DDReviewReminders({
     if ((title && title !== current.title) || draft.note !== (current.note || ""))
       edit(current.id, { ...(title ? { title } : {}), note: draft.note });
   };
-  // A new repeat keeps this day: when this day would drop out, the repeat starts from it.
   const changeRepeat = (value) => {
     if (!current || value === (current.repeat || "once")) return;
-    const keep = DDreviewReminders([{ ...current, repeat: value }], date).length > 0;
+    const keep = DDreviewReminders([{ ...current, repeat: value }], date, system).length > 0;
     edit(current.id, keep ? { repeat: value } : { repeat: value, date });
   };
-  // A new day moves the reminder; the Calendar goes with it, so it stays open.
   const moveTo = (value) => {
     if (!current || !DDreviewValidDate(value) || value === current.date) return;
     edit(current.id, { date: value });
-    if (!DDreviewReminders([{ ...current, date: value }], date).length) {
+    if (!DDreviewReminders([{ ...current, date: value }], date, system).length) {
       setOpen({ id: current.id, date: value, at: Date.now() });
       onSelectDay?.(value);
-      onToast?.(t("Reminder moved to ", "یادآور رفت به ") + DDreviewDateLabel(value, language));
+      onToast?.(t("Reminder moved to ", "یادآور رفت به ") + DDreviewDateLabel(value, language, system));
     }
   };
   function add(event) {
     event.preventDefault();
     if (!text.trim()) return;
-    // Any day, near or far (5.75): the day picked here, the chosen day by default.
     const when = DDreviewValidDate(on) ? on : date;
     const item = {
       id: crypto.randomUUID(),
@@ -1664,7 +1912,6 @@ function DDReviewReminders({
       done: false,
       type: data.setup.types?.[0]?.id || "other",
       lane: data.setup.lanes?.[0]?.id || "",
-      // Time is optional (5.86.0): a reminder carries no length of its own.
       min: 0,
       note: "",
     };
@@ -1680,7 +1927,14 @@ function DDReviewReminders({
     onToast?.(when === date ? t("Reminder added", "یادآور اضافه شد") : t("Reminder added for ", "یادآور اضافه شد برای ") + when);
   }
   const repeatName = (value) =>
-    value === "weekly" ? t("Every week", "هر هفته") : value === "alternate" ? t("Every other day", "یک روز در میان") : t("This day only", "فقط این روز");
+    value === "weekly"
+      ? t("Every week", "هر هفته")
+      : value === "alternate"
+        ? t("Every other day", "یک روز در میان")
+        : value === "monthly"
+          ? t("Every month", "ماهانه")
+          : t("This day only", "فقط این روز");
+  const isRepeating = (value) => value === "weekly" || value === "alternate" || value === "monthly";
   const count = reminders.length + timed.length;
   return h(
     "section",
@@ -1701,7 +1955,6 @@ function DDReviewReminders({
       h(
         "article",
         { key: item.id, className: "dd-review-reminder", "data-reminder-id": item.id, "data-done": item.done || undefined, "data-open": openId === item.id || undefined },
-        // The ring: done for this day, like Reminders.
         h(
           "button",
           {
@@ -1710,23 +1963,21 @@ function DDReviewReminders({
             "aria-pressed": !!item.done,
             "aria-label": item.done ? t("Reopen reminder", "باز کردن یادآور") : t("Mark this occurrence done", "انجام این نوبت"),
             title: item.done ? t("Reopen reminder", "باز کردن یادآور") : t("Mark this occurrence done", "انجام این نوبت"),
-            onClick: () => setData((old) => DDreviewSetReminderDone(old, date, item.id, !item.done)),
+            onClick: () => setData((old) => DDreviewSetReminderDone(old, date, item.id, !item.done, system)),
           },
           h("svg", { viewBox: "0 0 12 12", width: 12, height: 12, "aria-hidden": true }, h("path", { d: "M3.2 6.2l1.8 1.8 3.8-4", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" })),
         ),
-        // A tap on the reminder opens it.
         h(
           "button",
           { type: "button", className: "dd-rem-open", "aria-expanded": openId === item.id, onClick: () => toggleOpen(item.id) },
           h(
             "span",
             null,
-            // While it is open the row follows what you type, so saving never moves anything under the pointer.
             h("strong", { dir: "auto" }, openId === item.id && draft?.id === item.id ? draft.title.trim() || item.title : item.title),
             h(
               "small",
               null,
-              (item.repeat === "weekly" || item.repeat === "alternate" ? "↻ " : "") + repeatName(item.repeat),
+              (isRepeating(item.repeat) ? "↻ " : "") + repeatName(item.repeat),
               item.done ? " · " + t("Done for this day", "این نوبت انجام‌شده") : "",
               item.note && openId !== item.id ? " · " + t("has a note", "یادداشت دارد") : "",
             ),
@@ -1777,7 +2028,6 @@ function DDReviewReminders({
               t("Cancel", "لغو"),
             ),
         ),
-        // Inside the reminder: its words, its day, how it repeats, and a note.
         openId === item.id && current && draft?.id === item.id &&
           h(
             "div",
@@ -1805,7 +2055,7 @@ function DDReviewReminders({
             h(
               "div",
               { className: "dd-rem-repeat", role: "radiogroup", "aria-label": t("Repeat", "تکرار") },
-              ["once", "weekly", "alternate"].map((value) =>
+              ["once", "weekly", "alternate", "monthly"].map((value) =>
                 h("button", { key: value, type: "button", role: "radio", "aria-checked": (current.repeat || "once") === value, "data-rem-repeat": value, onClick: () => changeRepeat(value) }, repeatName(value)),
               ),
             ),
@@ -1832,12 +2082,21 @@ function DDReviewReminders({
           ),
       ),
     ),
-    // To-do tasks with a time: they live in a to-do note, so a tap opens it on the Board.
     timed.map((item) =>
       h(
         "article",
-        { key: item.id, className: "dd-review-reminder", "data-reminder-todo": item.id },
-        h("span", { className: "dd-rem-bell", "aria-hidden": true }, DDremIcon(h, "timed", false, 13)),
+        { key: item.id, className: "dd-review-reminder", "data-reminder-todo": item.id, "data-done": item.done || undefined },
+        h(
+          "button",
+          {
+            type: "button",
+            className: "dd-rem-check",
+            "aria-pressed": !!item.done,
+            "aria-label": (item.done ? t("Mark not done: ", "انجام‌نشده: ") : t("Mark done: ", "انجام شد: ")) + item.title,
+            onClick: () => onToggleItem?.({ kind: "timed", id: item.id }, date),
+          },
+          h("svg", { viewBox: "0 0 12 12", width: 12, height: 12, "aria-hidden": true }, h("path", { d: "M3.2 6.2l1.8 1.8 3.8-4", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" })),
+        ),
         h(
           "button",
           { type: "button", className: "dd-rem-open", "aria-label": item.time + " · " + item.title + " · " + t("open on the Board", "باز کردن در برد"), onClick: () => DDopenOnBoard(item.item) },
@@ -1893,11 +2152,8 @@ function DDReviewReminders({
             },
             h("option", { value: "once" }, t("This day only", "فقط این روز")),
             h("option", { value: "weekly" }, t("Every week", "هر هفته")),
-            h(
-              "option",
-              { value: "alternate" },
-              t("Every other day", "یک روز در میان"),
-            ),
+            h("option", { value: "alternate" }, t("Every other day", "یک روز در میان")),
+            h("option", { value: "monthly" }, t("Every month", "ماهانه")),
           ),
         ),
         h(
@@ -1914,10 +2170,12 @@ function DDReviewDay({
   data,
   date,
   today,
+  system,
   language,
   setData,
   onOpenPlan,
   onToggleTask,
+  onToggleItem,
   onMoveTask,
   parseTask,
   onScheduleReminder,
@@ -1929,6 +2187,9 @@ function DDReviewDay({
   playful,
   PanelIcon,
   onSelectDay,
+  onClose,
+  viewMode = "plan",
+  focusDeadlineId = null,
 }) {
   const { h, t, n } = DDreviewUI(R, language),
     day = data.days[date] || DDreviewEmptyDay(date),
@@ -1939,8 +2200,81 @@ function DDReviewDay({
     id = feelingsOnly ? "dd-feelings-day" : "dd-calendar-day",
     usual = R.useMemo(() => DDusualMinutes(data.days, today), [data.days, today]),
     load = DDdayLoad(day, usual),
-    // A day with reminders shows them first, right under its name (5.84).
-    remindersFirst = !feelingsOnly && (DDreviewReminders(data.setup.reminders, date).length > 0 || DDdueOn(DDtodoDueItems(DDtodoLists(data)), date).some((item) => item.time));
+    dueItems = R.useMemo(() => [...DDlifeItems(data.setup), ...DDtodoDueItems(DDtodoLists(data), { includeDone: true })], [data]),
+    dayDeadlines = feelingsOnly ? [] : DDcalDayRows([], DDdueOn(dueItems, date), language, today).deadlines,
+    remindersFirst = !feelingsOnly && (DDreviewReminders(data.setup.reminders, date, system).length > 0 || DDdueOn(dueItems, date).some((item) => item.time));
+
+  const overviewCard = !feelingsOnly && h(
+    "div",
+    { className: "dd-review-overview", "data-load": load.level },
+    h(
+      "h2",
+      null,
+      t("How the day looks", "این روز چطور است"),
+      h("span", { className: "dd-cal-load-word" }, DDloadName(load.level, language)),
+    ),
+    load.tasks > 0 && h("span", { className: "dd-cal-meter", "aria-hidden": true }, h("i", { style: { width: summary.completionPct + "%" } })),
+    h(
+      "dl",
+      null,
+      h(
+        "div",
+        null,
+        h("dt", null, t("Tasks done", "کارهای انجام‌شده")),
+        h(
+          "dd",
+          null,
+          n(summary.completed),
+          t(" of ", " از "),
+          n(summary.tasks),
+        ),
+      ),
+      h(
+        "div",
+        null,
+        h("dt", null, t("Planned time", "زمان برنامه")),
+        h("dd", null, DDduration(summary.plannedMinutes, language)),
+      ),
+      h(
+        "div",
+        null,
+        h("dt", null, t("Progress", "پیشرفت")),
+        h("dd", { className: "dd-day-progress", title: DDprogressLabel(language), "data-completion": summary.completionPct }, n(summary.completionPct), "%"),
+      ),
+      summary.focused >= 60 &&
+        h(
+          "div",
+          { className: "dd-review-focused" },
+          h("dt", null, t("Focused", "تمرکز با تایمر")),
+          h("dd", null, DDduration(Math.round(summary.focused / 60), language)),
+        ),
+      summary.feelings > 0 &&
+        h(
+          "div",
+          null,
+          h("dt", null, t("Feelings & events", "احساسات و اتفاق‌ها")),
+          h("dd", null, n(summary.feelings)),
+        ),
+      day.focus &&
+        h(
+          "div",
+          { className: "dd-review-focus" },
+          h("dt", null, t("Focus", "تمرکز")),
+          h("dd", { dir: "auto" }, day.focus),
+        ),
+    ),
+    load.level === 4 &&
+      date >= today &&
+      h(
+        "p",
+        { className: "dd-cal-hint" },
+        t(
+          "This day is fuller than your usual. Park something if it feels like too much.",
+          "این روز از روز معمولت پرتر است. اگر زیاد به نظر می‌رسد، چیزی را پارک کن.",
+        ),
+      ),
+  );
+
   return h(
     "section",
     {
@@ -1963,101 +2297,28 @@ function DDReviewDay({
               ? t("Past day", "روز گذشته")
               : t("Coming day", "روز پیش رو"),
         ),
-        h("h2", { "aria-live": "polite" }, DDreviewDateLabel(date, language)),
+        h("h2", { "aria-live": "polite" }, DDreviewDateLabel(date, language, system)),
         h("time", { dateTime: date, dir: "ltr" }, date),
       ),
-      h(
-        "button",
-        {
-          type: "button",
-          className: "dd-review-text-button",
-          onClick: (event) =>
-            event.currentTarget
-              .closest(".dd-review-root")
-              .querySelector(".dd-review-calendar")
-              ?.scrollIntoView({ block: "start" }),
-        },
-        t("Back to calendar", "برگشت به تقویم"),
-      ),
+      onClose &&
+        h(
+          "button",
+          {
+            type: "button",
+            className: "dd-day-drawer-close",
+            "data-drawer-close": true,
+            "aria-label": t("Close day panel", "بستن جزئیات روز"),
+            onClick: onClose,
+          },
+          "×",
+        ),
     ),
     !feelingsOnly &&
       h(DDArchivedNote, { React: R, data, from: date, setData, onToast, language, scope: "day" }),
-    !feelingsOnly &&
-      h(
-        R.Fragment,
-        null,
-        h(
-          "div",
-          { className: "dd-review-overview", "data-load": load.level },
-          h(
-            "h2",
-            null,
-            t("How the day looks", "این روز چطور است"),
-            h("span", { className: "dd-cal-load-word" }, DDloadName(load.level, language)),
-          ),
-          load.tasks > 0 && h("span", { className: "dd-cal-meter", "aria-hidden": true }, h("i", { style: { width: summary.completionPct + "%" } })),
-          h(
-            "dl",
-            null,
-            h(
-              "div",
-              null,
-              h("dt", null, t("Tasks done", "کارهای انجام‌شده")),
-              h(
-                "dd",
-                null,
-                n(summary.completed),
-                t(" of ", " از "),
-                n(summary.tasks),
-              ),
-            ),
-            h(
-              "div",
-              null,
-              h("dt", null, t("Planned time", "زمان برنامه")),
-              h("dd", null, DDduration(summary.plannedMinutes, language)),
-            ),
-            h(
-              "div",
-              null,
-              h("dt", null, t("Progress", "پیشرفت")),
-              h("dd", { className: "dd-day-progress", title: DDprogressLabel(language), "data-completion": summary.completionPct }, n(summary.completionPct), "%"),
-            ),
-            summary.focused >= 60 &&
-              h(
-                "div",
-                { className: "dd-review-focused" },
-                h("dt", null, t("Focused", "تمرکز با تایمر")),
-                h("dd", null, DDduration(Math.round(summary.focused / 60), language)),
-              ),
-            // Feelings left the app in 5.16; old ones still show here.
-            summary.feelings > 0 &&
-              h(
-                "div",
-                null,
-                h("dt", null, t("Feelings & events", "احساسات و اتفاق‌ها")),
-                h("dd", null, n(summary.feelings)),
-              ),
-            day.focus &&
-              h(
-                "div",
-                { className: "dd-review-focus" },
-                h("dt", null, t("Focus", "تمرکز")),
-                h("dd", { dir: "auto" }, day.focus),
-              ),
-          ),
-          load.level === 4 &&
-            date >= today &&
-            h(
-              "p",
-              { className: "dd-cal-hint" },
-              t(
-                "This day is fuller than your usual. Park something if it feels like too much.",
-                "این روز از روز معمولت پرتر است. اگر زیاد به نظر می‌رسد، چیزی را پارک کن.",
-              ),
-            ),
-        ),
-      ),
+    // In Daily Report mode, Overview sits right at the top; in Plan mode, Deadlines & Reminders lead.
+    viewMode === "report" && overviewCard,
+    !feelingsOnly && h(DDReviewDeadlines, { React: R, deadlines: dayDeadlines, today, language, onToggleItem, focusDeadlineId }),
+    !feelingsOnly && h(DDReviewReminders, { React: R, data, date, system, language, setData, onScheduleReminder, onSelectDay, onToggleItem, onToast, first: remindersFirst }),
     !feelingsOnly &&
       h(DDReviewTasks, {
         React: R,
@@ -2072,6 +2333,7 @@ function DDReviewDay({
         parseTask,
         onToast,
       }),
+    viewMode !== "report" && overviewCard,
     feelingsOnly
       ? h(DDFeelingsPanel, {
           playful,
@@ -2086,7 +2348,7 @@ function DDReviewDay({
           effectsFor,
           PanelIcon,
         })
-      : null, // Feelings were removed from the app (5.16); old entries stay in the data.
+      : null,
     feelingsOnly &&
       worries.length > 0 &&
       h(
@@ -2119,8 +2381,6 @@ function DDReviewDay({
           t("Open Worry parking", "باز کردن جای نگرانی‌ها"),
         ),
       ),
-    // Always in the same place, so an open reminder stays open; CSS lifts it to the top when the day has any.
-    !feelingsOnly && h(DDReviewReminders, { React: R, data, date, language, setData, onScheduleReminder, onSelectDay, onToast, first: remindersFirst }),
     ((notes) =>
       feelingsOnly
         ? h(
@@ -2188,9 +2448,44 @@ function DDReviewDay({
           ))((day.notes || []).filter((note) => note.kind !== "emoji")),
   );
 }
-// The Calendar panel. Stats were removed (5.57): the month itself shows how
-// full each day was and how much got done. The list stays so a section can
-// come back without rewiring the panel.
+
+// Slide-Over Day Drawer wrapper (backdrop click, close button, Escape key).
+function DDDayDrawer({ React: R, open, onClose, language, children }) {
+  const { h, fa, t } = DDreviewUI(R, language);
+  R.useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  if (!open) return null;
+  return h(
+    "div",
+    {
+      className: "dd-day-drawer-backdrop",
+      "data-day-drawer-backdrop": true,
+      dir: fa ? "rtl" : "ltr",
+      onClick: (e) => { if (e.target === e.currentTarget) onClose(); },
+    },
+    h(
+      "div",
+      {
+        className: "dd-day-drawer",
+        role: "dialog",
+        "aria-modal": true,
+        "aria-label": t("Day details", "جزئیات روز"),
+        "data-day-drawer": "open",
+      },
+      children,
+    ),
+  );
+}
+
 export const DDcalendarSections = [
   ["day", "calendar", "Day", "روز"],
 ];
@@ -2224,8 +2519,8 @@ export function DDCalendarView(props) {
           "p",
           null,
           t(
-            "How full each day was, and how much got done.",
-            "هر روز چقدر پر بود و چقدرش انجام شد.",
+            "Deadlines, reminders, and your daily rhythm in one place.",
+            "ددلاین‌ها، یادآورها و ریتم روزهایت در یک جا.",
           ),
         ),
       ),
@@ -2258,34 +2553,173 @@ export function DDCalendarView(props) {
     h(DDCalendarColumns, { ...props, feelings }),
   );
 }
-// The month beside the chosen day, or the week across the top (5.46).
+
+// Unified Full-Width Calendar + 2-State Mode Toggle + Slide-Over Day Drawer.
 function DDCalendarColumns(props) {
-  const { React: R, feelings } = props,
-    h = R.createElement,
+  const { React: R, feelings, data, today, language, setData, onSelectDay, onMoveTask, parseTask, onToast } = props,
+    { h, fa, t } = DDreviewUI(R, language),
+    [viewMode, setViewMode] = R.useState(() => (DDreviewLocal("debug-day:calendar-view-mode", "plan") === "report" ? "report" : "plan")),
+    onViewMode = (value) => { setViewMode(value); DDreviewRemember("debug-day:calendar-view-mode", value); },
     [mode, setMode] = R.useState(() => (DDreviewLocal("debug-day:calendar-mode", "month") === "week" ? "week" : "month")),
     onMode = (value) => { setMode(value); DDreviewRemember("debug-day:calendar-mode", value); },
-    [month, setMonth] = R.useState(null);
-  if (mode === "week" && !feelings)
+    [preference, setPreference] = R.useState(() => DDreviewLocal("debug-day:review-calendar", null)),
+    system = ["persian", "gregory"].includes(preference) ? preference : fa ? "persian" : "gregory",
+    onSystemChange = (id) => { setPreference(id); DDreviewRemember("debug-day:review-calendar", id); },
+    [filters, setFilters] = R.useState({ type: "all", section: "" }),
+    [drawerOpen, setDrawerOpen] = R.useState(false),
+    [focusDeadlineId, setFocusDeadlineId] = R.useState(null),
+    [quickAddDate, setQuickAddDate] = R.useState(null),
+    lifeItems = DDlifeItems(data.setup),
+    dueItems = R.useMemo(() => [...lifeItems, ...DDtodoDueItems(DDtodoLists(data), { includeDone: true })], [data]);
+
+  // Opening a reminder from anywhere also opens the Day Drawer.
+  R.useEffect(() => {
+    const onOpen = (e) => { if (e.detail?.id && e.detail?.date) setDrawerOpen(true); };
+    window.addEventListener(DDremOpenEvent, onOpen);
+    return () => window.removeEventListener(DDremOpenEvent, onOpen);
+  }, []);
+
+  const openDay = (d) => {
+    setFocusDeadlineId(null);
+    onSelectDay?.(d);
+    setDrawerOpen(true);
+  };
+  const jumpFromRadar = (entry) => {
+    setFocusDeadlineId(entry.id);
+    onSelectDay?.(entry.due);
+    setDrawerOpen(true);
+  };
+  const handleToggleItem = (item, itemDate) => {
+    setData((old) => DDcalToggleDone(old, item, itemDate));
+  };
+  const handleReschedule = (move, targetDate) => {
+    if (move.kind === "block" && onMoveTask) {
+      onMoveTask(move.from, targetDate, move.id);
+      onSelectDay?.(targetDate);
+      onToast?.(t("Task moved", "کار منتقل شد"));
+      return;
+    }
+    setData((old) => DDcalReschedule(old, move, targetDate));
+    onToast?.(t("Rescheduled to ", "منتقل شد به ") + DDreviewDateLabel(targetDate, language, system));
+  };
+  const handleQuickAddSubmit = (spec) => {
+    setData((old) => DDcalQuickAdd(old, { ...spec, parseTask }).data);
+    onToast?.(
+      spec.kind === "deadline"
+        ? t("Deadline added to Board", "ددلاین روی برد اضافه شد")
+        : spec.kind === "reminder"
+          ? t("Reminder added", "یادآور اضافه شد")
+          : t("Task added", "کار اضافه شد"),
+    );
+  };
+
+  if (feelings) {
     return h(
       "div",
-      { className: "dd-review-columns dd-week-columns" },
-      h(DDCalendarWeek, { ...props, mode, onMode }),
-      h(DDWeekReview, props),
-      h(DDReviewDay, { ...props, feelingsOnly: false }),
+      { className: "dd-review-columns dd-feelings-columns" },
+      h(DDReviewCalendar, {
+        ...props,
+        feelingsOnly: true,
+        onSelect: onSelectDay,
+        mode: "month",
+        onMode: null,
+        viewMode: "report",
+        system,
+        onSystemChange,
+      }),
+      h(DDReviewDay, { ...props, system, feelingsOnly: true, viewMode: "report" }),
     );
+  }
+
   return h(
     "div",
-    { className: "dd-review-columns" + (feelings ? "" : " dd-cal-three") },
-    h(DDReviewCalendar, {
-      ...props,
-      feelingsOnly: feelings,
-      onSelect: props.onSelectDay,
-      panelId: feelings ? "dd-feelings-day" : "dd-calendar-day",
-      mode,
-      onMode: feelings ? null : onMode,
-      onMonth: setMonth,
-    }),
-    !feelings && h(DDCalReminders, { ...props, month }),
-    h(DDReviewDay, { ...props, feelingsOnly: feelings }),
+    { className: "dd-cal-shell", "data-cal-view": viewMode },
+    h(
+      "div",
+      { className: "dd-cal-mode-bar", style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "12px" } },
+      h(
+        "div",
+        { className: "dd-cal-view-toggle", role: "group", "aria-label": t("Calendar mode", "حالت تقویم") },
+        [
+          ["plan", t("Plan & Deadlines", "برنامه و ددلاین")],
+          ["report", t("Daily Report", "گزارش روز")],
+        ].map(([id, label]) =>
+          h(
+            "button",
+            {
+              key: id,
+              type: "button",
+              "data-cal-view-mode": id,
+              "aria-pressed": viewMode === id,
+              onClick: () => onViewMode(id),
+            },
+            label,
+          ),
+        ),
+      ),
+    ),
+    viewMode === "plan" && h(DDCalRadar, { React: R, dueItems, today, language, onJump: jumpFromRadar }),
+    viewMode === "plan" && h(DDCalFilterBar, { React: R, filters, onChange: setFilters, lifeItems, language }),
+    h(
+      "div",
+      { className: "dd-review-columns" + (mode === "week" ? " dd-week-columns" : "") },
+      mode === "week"
+        ? h(
+            R.Fragment,
+            null,
+            h(DDCalendarWeek, {
+              ...props,
+              mode,
+              onMode,
+              viewMode,
+              filters,
+              system,
+              onSystemChange,
+              onOpenDay: openDay,
+              onToggleItem: handleToggleItem,
+              onReschedule: handleReschedule,
+              onQuickAdd: (d) => setQuickAddDate(d),
+            }),
+            h(DDWeekReview, props),
+          )
+        : h(DDReviewCalendar, {
+            ...props,
+            feelingsOnly: false,
+            onSelect: onSelectDay,
+            onOpenDay: openDay,
+            mode,
+            onMode,
+            viewMode,
+            filters,
+            system,
+            onSystemChange,
+            onQuickAdd: (d) => setQuickAddDate(d),
+            onToggleItem: handleToggleItem,
+            onReschedule: handleReschedule,
+          }),
+    ),
+    h(
+      DDDayDrawer,
+      { React: R, open: drawerOpen, onClose: () => setDrawerOpen(false), language },
+      h(DDReviewDay, {
+        ...props,
+        system,
+        feelingsOnly: false,
+        viewMode,
+        focusDeadlineId,
+        onToggleItem: handleToggleItem,
+        onClose: () => setDrawerOpen(false),
+      }),
+    ),
+    quickAddDate &&
+      h(DDCalQuickAddPopover, {
+        React: R,
+        date: quickAddDate,
+        system,
+        language,
+        lifeItems,
+        onSubmit: handleQuickAddSubmit,
+        onClose: () => setQuickAddDate(null),
+      }),
   );
 }
