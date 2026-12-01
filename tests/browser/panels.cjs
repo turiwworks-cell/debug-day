@@ -96,6 +96,7 @@ const { start, fixture } = require("./harness.cjs");
     // Calendar reads the day note; there is no Feelings section any more.
     await page.keyboard.press("Alt+KeyM");
     await page.keyboard.press("Digit4");
+    await page.locator(`[data-review-date="${f.date}"]`).click();
     const day = page.locator("#dd-calendar-day");
     await day.waitFor();
     assert.equal(await banner.count(), 0);
