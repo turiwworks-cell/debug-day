@@ -328,7 +328,7 @@ html[data-theme=dark] .dd-cal-radar-list button[data-urgency="imminent"]{color:#
  .dd-cal-alt,.dd-cal-meta,.dd-cal-word{display:none}
  .dd-review-root .dd-review-date-mood{font-size:11px}
  .dd-review-root .dd-review-date-top{flex-direction:row;align-items:center;justify-content:space-between;gap:2px}
- .dd-review-month-grid .dd-cal-quick-add-btn{position:absolute;inset-inline-end:2px;bottom:2px;width:18px;height:18px;font-size:12px;z-index:1}
+ .dd-review-root .dd-review-month-grid .dd-review-date .dd-cal-quick-add-btn{position:absolute;inset-inline-end:2px;bottom:2px;width:18px;height:18px;min-width:0!important;min-height:0!important;padding:0!important;font-size:11px;z-index:1}
  .dd-cal-marks{min-height:12px}
  .dd-cal-meter{height:4px}
  .dd-cal-legend{gap:6px 12px;font-size:11px;padding-inline:4px}
