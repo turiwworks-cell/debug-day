@@ -26,6 +26,8 @@ const { start, fixture } = require("./harness.cjs");
       assert.equal(await feelings.innerText(), "1", "three old copies count as one");
 
       // Pause, continue, pause again: still one line, opened again.
+      await page.keyboard.press("Escape");
+      await page.locator('[data-day-drawer="open"]').waitFor({ state: "detached" });
       await page.locator('.views button[data-panel="board"]').click();
       await page.locator(".b2").first().waitFor();
       const pause = page.locator("[data-pause-day]");
