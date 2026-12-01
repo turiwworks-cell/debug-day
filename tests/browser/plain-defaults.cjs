@@ -21,6 +21,7 @@ const { start, fixture, openEngine } = require("./harness.cjs");
       await page.reload();
       await page.waitForSelector(".views", { state: "attached" });
       await page.locator('.views button[data-panel="calendar"]').click();
+      await page.locator('[data-cal-view-mode="report"]').click();
       const cell = page.locator(`[data-review-date="${f.date}"]`);
       await cell.waitFor();
       await cell.click();
@@ -28,6 +29,8 @@ const { start, fixture, openEngine } = require("./harness.cjs");
       const card = page.locator(".dd-review-overview");
       assert.equal(await card.locator(".dd-cal-meter i").getAttribute("style"), "width: 80%;", "the day card's bar too");
       assert.equal(await page.locator(".dd-day-progress").getAttribute("data-completion"), "80", "and its percent says the same");
+      await page.keyboard.press("Escape");
+      await page.locator('[data-day-drawer="open"]').waitFor({ state: "detached" });
 
       // Capture: no "Goes to" lane choice; the task lands where the Engine puts one.
       await page.locator(".dd-floating-capture").click();
