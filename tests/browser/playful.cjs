@@ -54,6 +54,8 @@ async function scenario(h,mobile,language){
     await page.emulateMedia({reducedMotion:"no-preference"});
     await page.locator('[data-review-task="writing"] .dd-review-check').click();
     if(mobile){
+      await page.keyboard.press("Escape");
+      await page.locator('[data-day-drawer="open"]').waitFor({state:"detached"});
       await nav(0);
       const count=await page.evaluate(()=>window.__bursts);
       await page.locator('[data-playful-task="writing"] .dd-engine-check').click();
