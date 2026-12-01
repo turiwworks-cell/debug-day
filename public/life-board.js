@@ -386,7 +386,7 @@ export function DDlifeAdd(items, spec) {
       ...(!section ? {at:spec.at || DDtoday(),...(spec.baseW?{baseW:spec.baseW}:{})} : {}),
       ...(!section && ["goal", "note"].includes(spec.role) ? { role: spec.role } : {}),
       ...(!section && DDgoalClean(spec.goal) ? { goal: DDgoalClean(spec.goal) } : {}),
-      ...(DDdueClean(spec.due) ? { due: DDdueClean(spec.due) } : {}),
+      ...(DDdueClean(spec.due) ? { due: DDdueClean(spec.due), ...(spec.dueDone === true ? { dueDone: true } : {}) } : {}),
       ...(!section && DDtagList(spec.tags).length ? { tags: DDtagList(spec.tags) } : {}),
       ...(!section && DDmediaList(spec.media).length ? { media: DDmediaList(spec.media) } : {}),
       ...(spec.style ? { style: { ...spec.style } } : {}),
