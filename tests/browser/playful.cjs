@@ -45,6 +45,7 @@ async function scenario(h,mobile,language){
     await page.locator('[data-board-id="b:writing"] [data-symbol="sticker:heart"]').waitFor();
 
     await nav(2);
+    await page.locator(`[data-review-date="${f.date}"]`).click();
     await page.locator('[data-review-task="writing"] [data-symbol="sticker:heart"]').waitFor();
     // Reduced motion also blocks reactions while checking a task in the day review.
     await page.emulateMedia({reducedMotion:"reduce"});
