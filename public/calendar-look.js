@@ -322,13 +322,13 @@ html[data-theme=dark] .dd-cal-radar-list button[data-urgency="imminent"]{color:#
  .dd-cal-summary b{font-size:14px}
  .dd-review-root .dd-review-month-grid{gap:3px}
  .dd-review-root .dd-review-weekday{font-size:10px;letter-spacing:0}
- .dd-review-root .dd-review-month-grid .dd-review-date{min-height:68px;padding:6px 4px 5px;border-radius:10px;gap:3px}
+ .dd-review-root .dd-review-month-grid .dd-review-date{position:relative;min-height:68px;padding:6px 4px 5px;border-radius:10px;gap:3px}
  .dd-review-root .dd-review-date strong{font-size:14px}
  .dd-review-root .dd-review-month-grid .dd-review-date.today strong{min-width:22px;height:22px;margin:-3px 0;padding:0 3px}
  .dd-cal-alt,.dd-cal-meta,.dd-cal-word{display:none}
  .dd-review-root .dd-review-date-mood{font-size:11px}
  .dd-review-root .dd-review-date-top{flex-direction:row;align-items:center;justify-content:space-between;gap:2px}
- .dd-cal-quick-add-btn{width:20px;height:20px;font-size:13px}
+ .dd-review-month-grid .dd-cal-quick-add-btn{position:absolute;inset-inline-end:2px;bottom:2px;width:18px;height:18px;font-size:12px;z-index:1}
  .dd-cal-marks{min-height:12px}
  .dd-cal-meter{height:4px}
  .dd-cal-legend{gap:6px 12px;font-size:11px;padding-inline:4px}
